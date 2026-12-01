@@ -24,6 +24,12 @@ arch:
 	uv run lint-imports
 	uv run pytest tests/architecture
 
-corpus eval-smoke eval-full eval-estimate up down:
+up:
+	docker compose up -d --wait
+
+down:
+	docker compose down
+
+corpus eval-smoke eval-full eval-estimate:
 	@echo "$@: not implemented" >&2
 	@exit 1
