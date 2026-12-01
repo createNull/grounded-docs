@@ -17,6 +17,7 @@ dev = [
     "import-linter>=2.17",
     "mypy>=2.4.1",
     "pre-commit>=4.7.0",
+    "psycopg[binary]>=3.3.9",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
@@ -29,7 +30,7 @@ select = ["E", "F", "W", "I", "B", "UP"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "tools"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
