@@ -65,16 +65,20 @@ unmatched_ignore_imports_alerting = "none"
 name = "Only grounded_docs.store imports the database driver"
 type = "forbidden"
 source_modules = ["grounded_docs"]
-forbidden_modules = ["psycopg", "psycopg2", "asyncpg", "sqlalchemy", "alembic", "pgvector"]
+forbidden_modules = [
+    "psycopg", "psycopg2", "psycopg_pool", "asyncpg", "sqlalchemy", "alembic", "pgvector",
+]
 ignore_imports = [
     "grounded_docs.store -> psycopg",
     "grounded_docs.store -> psycopg2",
+    "grounded_docs.store -> psycopg_pool",
     "grounded_docs.store -> asyncpg",
     "grounded_docs.store -> sqlalchemy",
     "grounded_docs.store -> alembic",
     "grounded_docs.store -> pgvector",
     "grounded_docs.store.** -> psycopg",
     "grounded_docs.store.** -> psycopg2",
+    "grounded_docs.store.** -> psycopg_pool",
     "grounded_docs.store.** -> asyncpg",
     "grounded_docs.store.** -> sqlalchemy",
     "grounded_docs.store.** -> alembic",

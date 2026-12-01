@@ -1,4 +1,8 @@
-"""AST-based architecture checks, independent of import-linter."""
+"""AST-based architecture checks, independent of import-linter.
+
+Covers static `import` / `from ... import` statements only; dynamic imports through
+`__import__()` or `importlib` are not detected by this test or by import-linter.
+"""
 
 import ast
 from pathlib import Path
@@ -9,11 +13,16 @@ SRC_ROOT = Path(__file__).resolve().parents[2] / "src"
 LLM_SDKS = frozenset({"ollama", "anthropic", "openai"})
 LLM_ALLOWED = "grounded_docs.llm.adapters"
 
-DB_DRIVERS = frozenset({"psycopg", "psycopg2", "asyncpg", "sqlalchemy", "alembic", "pgvector"})
+DB_DRIVERS = frozenset(
+    {"psycopg", "psycopg2", "psycopg_pool", "asyncpg", "sqlalchemy", "alembic", "pgvector"}
+)
 DB_ALLOWED = "grounded_docs.store"
 
 ENTRY_POINTS = ("grounded_docs.api", "grounded_docs.cli")
 DOMAIN = "grounded_docs.domain"
+
+INGEST_RETRIEVAL = ("grounded_docs.ingest", "grounded_docs.retrieval")
+NOT_FROM_INGEST_RETRIEVAL = ("grounded_docs.agent", "grounded_docs.llm.adapters")
 
 
 def module_name(path: Path, src_root: Path = SRC_ROOT) -> str:
@@ -80,7 +89,23 @@ def find_violations(source: str, module: str, is_package: bool = False) -> list[
             and not _is_within(target, DOMAIN)
         ):
             problems.append(f"{module}:{line} domain imports '{target}' from outside domain")
+        if any(_is_within(module, p) for p in INGEST_RETRIEVAL) and any(
+            _is_within(target, f) for f in NOT_FROM_INGEST_RETRIEVAL
+        ):
+            problems.append(f"{module}:{line} imports '{target}' from ingest/retrieval")
     return problems
+
+
+def missing_init_dirs(src_root: Path = SRC_ROOT) -> list[Path]:
+    """Directories holding Python files without an __init__.py (import-linter skips them)."""
+    package_root = src_root / ROOT_PACKAGE
+    dirs: set[Path] = set()
+    for path in package_root.rglob("*.py"):
+        parent = path.parent
+        while parent.is_relative_to(package_root):
+            dirs.add(parent)
+            parent = parent.parent
+    return sorted(d for d in dirs if not (d / "__init__.py").is_file())
 
 
 def scan_tree(src_root: Path = SRC_ROOT) -> list[str]:
@@ -101,6 +126,26 @@ def scan_tree(src_root: Path = SRC_ROOT) -> list[str]:
 def test_package_respects_import_boundaries() -> None:
     problems = scan_tree()
     assert not problems, "\n".join(problems)
+
+
+def test_every_package_dir_has_init() -> None:
+    missing = missing_init_dirs()
+    assert not missing, f"add __init__.py (import-linter can't see these): {missing}"
+
+
+def test_missing_init_is_detected(tmp_path: Path) -> None:
+    sub = tmp_path / ROOT_PACKAGE / "retrieval" / "sub"
+    sub.mkdir(parents=True)
+    (tmp_path / ROOT_PACKAGE / "__init__.py").write_text("")
+    (sub.parent / "__init__.py").write_text("")
+    (sub / "x.py").write_text("")
+    assert missing_init_dirs(tmp_path) == [sub]
+
+
+def test_ingest_and_retrieval_never_import_agent_or_adapters() -> None:
+    assert find_violations("import grounded_docs.agent", "grounded_docs.retrieval.sub.x")
+    assert find_violations("from ..llm.adapters import client", "grounded_docs.ingest.pdf")
+    assert not find_violations("from grounded_docs.llm import base", "grounded_docs.retrieval.emb")
 
 
 def test_scan_finds_the_package() -> None:

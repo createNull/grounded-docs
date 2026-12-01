@@ -1,4 +1,4 @@
-.PHONY: setup lint fmt type test test-int corpus eval-smoke eval-full eval-estimate up down
+.PHONY: setup lint fmt type test test-int arch corpus eval-smoke eval-full eval-estimate up down
 
 setup:
 	uv sync
