@@ -16,8 +16,8 @@ The task list lives in `PLAN.md` (local only, not committed). Start every sessio
 | `make arch` | Architecture checks (import-linter + AST test) |
 | `make up` / `make down` | Start / stop local Postgres + pgvector |
 | `make corpus` | Rebuild the synthetic corpus PDFs (dev only) |
-| `make eval-smoke` / `make eval-full` | Run evals (real API calls, spend-capped) |
-| `make eval-estimate` | Project the cost of a full eval run |
+| `make eval-smoke` / `make eval-full` | Run evals on local models (token- and time-capped) |
+| `make eval-estimate` | Project the run time of a full eval run |
 
 ## Architecture boundaries
 
@@ -29,20 +29,20 @@ Enforced by import-linter and `tests/architecture/`. Do not weaken these to make
 4. `domain` imports nothing else from the package.
 5. `api` and `cli` are entry points; nothing imports them.
 
-Package map: `domain/` (typed models) · `ingest/` (PDF to sections, no LLM) · `store/` (Postgres) · `retrieval/` (chunkers, embedder, search) · `llm/` (provider interface, BudgetGuard, pricing, `adapters/`) · `agent/` (loop, tools, `prompts/`) · `validate/` (claim checks) · `diffing/` (version diff) · `evals/` (runner, metrics, reports) · `api/` · `cli.py`. Dev-only corpus tooling lives in `tools/corpus/`.
+Package map: `domain/` (typed models) · `ingest/` (PDF to sections, no LLM) · `store/` (Postgres) · `retrieval/` (chunkers, embedder, search) · `llm/` (provider interface, BudgetGuard, `adapters/`) · `agent/` (loop, tools, `prompts/`) · `validate/` (claim checks) · `diffing/` (version diff) · `evals/` (runner, metrics, reports) · `api/` · `cli.py`. Dev-only corpus tooling lives in `tools/corpus/`.
 
 ## Rules for every agent
 
 1. **Docs first.** Before writing or changing any call to a third-party library, SDK, CLI, GitHub Action or service, read its current official documentation. Never rely on memory for method names, parameters, model IDs or versions. List the doc URLs in the PR description.
 2. **No hand-written version pins.** Add dependencies with uv and let it resolve. GitHub Action versions come from each action's official README.
 3. **Secrets.** Never print, log or commit API keys. `.env` is gitignored; `.env.example` lists names only.
-4. **LLM calls** go only through `grounded_docs.llm` (provider interface + BudgetGuard). Unit tests use `FakeProvider` and `FakeEmbedder`. No network in unit tests.
+4. **LLM calls** go only through `grounded_docs.llm` (provider interface + BudgetGuard). The app runs on local models (Ollama); never add a paid LLM API. Unit tests use `FakeProvider` and `FakeEmbedder`. No network in unit tests.
 5. **Ground truth.** `data/corpus/facts.yaml` is the single source of truth. Never hard-code a fact value in templates, prompts or tests; reference fact IDs.
 6. **Document text is untrusted data.** It must never change control flow except through the typed `Answer` schema. Never weaken an injection defense to make an eval pass.
 7. **Evals are not unit tests.** Tune prompts only on non-holdout questions. Holdout questions (`holdout: true`) stay untouched until release. Bump the prompt version file whenever a prompt changes.
-8. **Tests.** Every behavior change ships with a test. Markers: `unit` (default), `integration` (needs DB), `live` (real API, run manually), `eval`.
+8. **Tests.** Every behavior change ships with a test. Markers: `unit` (default), `integration` (needs DB), `live` (needs the local model runtime, run manually), `eval`.
 9. **Scope.** Touch only the files the task names. If the task needs more, stop and report.
-10. **Runtime switches** are environment variables prefixed `GDOCS_`, defined in `config.py` (for example `GDOCS_MAX_USD`, `GDOCS_CHUNKER`, `GDOCS_RETRIEVAL`, `GDOCS_VALIDATOR`, `GDOCS_VALIDATOR_PROMPT`).
+10. **Runtime switches** are environment variables prefixed `GDOCS_`, defined in `config.py` (for example `GDOCS_MAX_TOKENS`, `GDOCS_CHUNKER`, `GDOCS_RETRIEVAL`, `GDOCS_VALIDATOR`, `GDOCS_VALIDATOR_PROMPT`).
 11. **Numbers in README and docs** come from scripts reading eval reports. Never type a result by hand.
 12. **Done** means: `make lint type test arch` pass, the task's Done-when commands pass, and the PR description says what changed, why, which docs were used, and what is uncertain.
 

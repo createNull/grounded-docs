@@ -1,0 +1,42 @@
+[project]
+name = "grounded-docs"
+version = "0.1.0"
+description = "Documentation Q&A agent with verified citations, abstention, contradiction flags and doc-version diffs, measured by evals."
+authors = [
+    { name = "Laurentiu POP", email = "23474238+createNull@users.noreply.github.com" }
+]
+requires-python = ">=3.13"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.9.25,<0.10.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.17",
+    "mypy>=2.4.1",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "unit: fast tests, no network or DB (default)",
+    "integration: needs the local Postgres (make up)",
+    "live: needs the local model runtime; run manually",
+    "eval: evaluation runs",
+]
+addopts = '--strict-markers -m "not integration and not live and not eval"'
