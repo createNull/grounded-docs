@@ -1,4 +1,4 @@
-.PHONY: setup lint fmt type test test-int arch corpus eval-smoke eval-full eval-estimate up down
+.PHONY: setup lint fmt type test test-int corpus eval-smoke eval-full eval-estimate up down
 
 setup:
 	uv sync
@@ -20,6 +20,10 @@ test:
 test-int:
 	uv run pytest -m integration
 
-arch corpus eval-smoke eval-full eval-estimate up down:
+arch:
+	uv run lint-imports
+	uv run pytest tests/architecture
+
+corpus eval-smoke eval-full eval-estimate up down:
 	@echo "$@: not implemented" >&2
 	@exit 1
