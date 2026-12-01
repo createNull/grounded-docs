@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "grounded-docs.eval-results/v1",
+  "title": "grounded-docs eval results record, version 1",
+  "description": "One JSON object per line (JSONL). One record per (variant, case_id, trial), written by `gdocs eval`. Change it only by publishing a new schema version.",
+  "type": "object",
+  "required": [
+    "schema",
+    "run_id",
+    "suite",
+    "variant",
+    "case_id",
+    "trial",
+    "metrics"
+  ],
+  "properties": {
+    "schema": {
+      "const": "grounded-docs.eval-results/v1"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Shared by every record written in one run."
+    },
+    "git_sha": {
+      "type": "string",
+      "description": "Commit of the system under test."
+    },
+    "suite": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Name of the question set, e.g. smoke or full."
+    },
+    "variant": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Name of the configuration under test, e.g. baseline or validator-off."
+    },
+    "case_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "trial": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "metrics": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": [
+          "boolean",
+          "number",
+          "null"
+        ]
+      },
+      "description": "Booleans for pass/fail metrics, numbers for continuous ones, null when a metric does not apply to this case. Reserved names: cost_usd, latency_ms."
+    },
+    "tags": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Free-form string labels for slicing reports, e.g. type, provider, model, prompt_version, split."
+    },
+    "artifacts": {
+      "type": "object",
+      "description": "Optional payload for human review: question, answer_text, citations. Not used to compute metrics."
+    }
+  },
+  "additionalProperties": true
+}

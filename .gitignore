@@ -1,0 +1,6 @@
+# Local-only files (never committed)
+PLAN.md
+docs/journal.md
+
+# Secrets
+.env
