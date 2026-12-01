@@ -40,3 +40,85 @@ markers = [
     "eval: evaluation runs",
 ]
 addopts = '--strict-markers -m "not integration and not live and not eval"'
+
+[tool.importlinter]
+root_package = "grounded_docs"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Only grounded_docs.llm.adapters imports provider SDKs"
+type = "forbidden"
+source_modules = ["grounded_docs"]
+forbidden_modules = ["ollama", "anthropic", "openai"]
+# "pkg.**" matches only submodules, so the package itself (its __init__) is listed too.
+ignore_imports = [
+    "grounded_docs.llm.adapters -> ollama",
+    "grounded_docs.llm.adapters -> anthropic",
+    "grounded_docs.llm.adapters -> openai",
+    "grounded_docs.llm.adapters.** -> ollama",
+    "grounded_docs.llm.adapters.** -> anthropic",
+    "grounded_docs.llm.adapters.** -> openai",
+]
+unmatched_ignore_imports_alerting = "none"
+
+[[tool.importlinter.contracts]]
+name = "Only grounded_docs.store imports the database driver"
+type = "forbidden"
+source_modules = ["grounded_docs"]
+forbidden_modules = ["psycopg", "psycopg2", "asyncpg", "sqlalchemy", "alembic", "pgvector"]
+ignore_imports = [
+    "grounded_docs.store -> psycopg",
+    "grounded_docs.store -> psycopg2",
+    "grounded_docs.store -> asyncpg",
+    "grounded_docs.store -> sqlalchemy",
+    "grounded_docs.store -> alembic",
+    "grounded_docs.store -> pgvector",
+    "grounded_docs.store.** -> psycopg",
+    "grounded_docs.store.** -> psycopg2",
+    "grounded_docs.store.** -> asyncpg",
+    "grounded_docs.store.** -> sqlalchemy",
+    "grounded_docs.store.** -> alembic",
+    "grounded_docs.store.** -> pgvector",
+]
+unmatched_ignore_imports_alerting = "none"
+
+[[tool.importlinter.contracts]]
+name = "ingest and retrieval never import agent or llm.adapters"
+type = "forbidden"
+source_modules = ["grounded_docs.ingest", "grounded_docs.retrieval"]
+forbidden_modules = ["grounded_docs.agent", "grounded_docs.llm.adapters"]
+
+[[tool.importlinter.contracts]]
+name = "domain imports nothing else from the package"
+type = "forbidden"
+source_modules = ["grounded_docs.domain"]
+forbidden_modules = [
+    "grounded_docs.ingest",
+    "grounded_docs.store",
+    "grounded_docs.retrieval",
+    "grounded_docs.llm",
+    "grounded_docs.agent",
+    "grounded_docs.validate",
+    "grounded_docs.diffing",
+    "grounded_docs.evals",
+    "grounded_docs.api",
+]
+
+# grounded_docs.cli does not exist yet (import-linter errors on missing modules).
+# tests/architecture/test_imports.py enforces this rule and the domain rule for every
+# module, including ones added after these lists were written; add cli here once it exists.
+[[tool.importlinter.contracts]]
+name = "api and cli are entry points; nothing imports them"
+type = "forbidden"
+source_modules = [
+    "grounded_docs.domain",
+    "grounded_docs.ingest",
+    "grounded_docs.store",
+    "grounded_docs.retrieval",
+    "grounded_docs.llm",
+    "grounded_docs.agent",
+    "grounded_docs.validate",
+    "grounded_docs.diffing",
+    "grounded_docs.evals",
+]
+forbidden_modules = ["grounded_docs.api"]
