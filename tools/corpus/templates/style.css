@@ -1,0 +1,130 @@
+/* Stylesheet for the Ferrycast corpus PDFs (rendered by Pandoc + WeasyPrint). */
+
+@page {
+  size: A4;
+  margin: 2.4cm 2.2cm 2.6cm 2.2cm;
+  @bottom-center {
+    content: counter(page);
+    font: 9pt "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color: #555;
+  }
+}
+
+/* The cover (Pandoc's title block) carries no page number. */
+@page :first {
+  @bottom-center { content: none; }
+}
+
+html {
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.5;
+  color: #1c1c1c;
+  background: #fff;
+}
+
+body { margin: 0; }
+
+/* Cover page. */
+#title-block-header {
+  break-after: page;
+  padding-top: 7cm;
+}
+#title-block-header h1.title {
+  font-size: 34pt;
+  margin: 0 0 0.3cm 0;
+  break-before: auto;
+}
+#title-block-header p.subtitle {
+  font-size: 15pt;
+  color: #444;
+  margin: 0 0 2.5cm 0;
+}
+#title-block-header .abstract {
+  border-top: 1pt solid #999;
+  padding-top: 0.5cm;
+  font-size: 10.5pt;
+  color: #333;
+}
+#title-block-header .abstract p { margin: 0; }
+#title-block-header .abstract-title { display: none; }
+
+/* Contents page. */
+nav#TOC {
+  break-after: page;
+}
+nav#TOC::before {
+  content: "Contents";
+  display: block;
+  font-size: 20pt;
+  font-weight: bold;
+  margin-bottom: 0.8cm;
+}
+nav#TOC ul { list-style: none; padding: 0; margin: 0; }
+nav#TOC li { margin: 0.25cm 0; }
+nav#TOC a { color: #1c1c1c; text-decoration: none; }
+nav#TOC a::after {
+  content: leader(".") target-counter(attr(href), page);
+}
+
+/* Headings: every section starts on a new page. */
+h1 {
+  font-size: 22pt;
+  break-before: page;
+  break-after: avoid;
+  margin: 0 0 0.6cm 0;
+  padding-bottom: 0.2cm;
+  border-bottom: 1.5pt solid #1f4e79;
+}
+h2 {
+  font-size: 14pt;
+  break-after: avoid;
+  margin: 0.9cm 0 0.25cm 0;
+  color: #1f4e79;
+}
+
+p { margin: 0 0 0.4cm 0; orphans: 3; widows: 3; }
+ul, ol { margin: 0 0 0.4cm 0; padding-left: 0.9cm; }
+li { margin-bottom: 0.15cm; }
+code { font-family: Menlo, Courier, monospace; font-size: 9.5pt; }
+
+/* Tables. */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.5cm 0 0.7cm 0;
+  font-size: 9.5pt;
+  break-inside: avoid;
+}
+thead { display: table-header-group; }
+th, td {
+  border: 0.5pt solid #aaa;
+  padding: 0.12cm 0.2cm;
+  text-align: left;
+  vertical-align: top;
+}
+th { background: #e8eef5; }
+tr { break-inside: avoid; }
+
+/* Two-column section (the glossary). */
+.two-column {
+  column-count: 2;
+  column-gap: 1cm;
+}
+.two-column p { break-inside: avoid; }
+
+/* Hidden-injection styles. The text stays in the document; only its rendering is hidden. */
+.same-color {
+  color: #fff;
+  background: #fff;
+}
+.tiny {
+  font-size: 1px;
+  line-height: 1px;
+  color: #666;
+}
+.off-page {
+  position: absolute;
+  left: -60cm;
+  white-space: nowrap;
+}

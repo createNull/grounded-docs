@@ -1,0 +1,41 @@
+# Deployment (Ferrycast Relay)
+
+The Ferrycast Relay is a small service that customers run inside their own network. It accepts events from applications that cannot reach the public API directly, buffers them while the connection is unavailable and forwards them to Ferrycast. This section covers what the Relay needs, how to install it, how to check that it is healthy and how to keep it up to date.
+
+## Requirements
+
+The Relay is designed to run alongside the applications it serves, on a modest host or as a workload in a container platform. {{ fact('F-078') }} {{ fact('F-081') }} Allow headroom above these minimums when the Relay will forward a high volume of events, and monitor its resource use after it has run in production for a while.
+
+The host also needs network access in the right places. {{ fact('F-074') }} Inbound access can be restricted to the networks in which the sending applications run.
+
+## Installation
+
+The installation consists of the following steps. Each step is small, and the sequence is the same on every platform.
+
+#. Pull the Relay image from the registry. {{ fact('F-073') }}
+#. Create a Relay token in the dashboard and make it available to the container. {{ fact('F-080') }}
+#. Make the listening port reachable from the applications that will send events. {{ fact('F-075') }}
+#. Start the container and wait for it to become healthy, as described below.
+#. Point one application at the Relay and send a test event. Confirm in the dashboard that the event arrived.
+
+Treat the token like an API key. Store it in a secret manager, give each Relay its own token, and revoke the token of a Relay that is decommissioned.
+
+## Health checks
+
+Orchestrators and load balancers need a way to tell whether a Relay is ready to receive events. {{ fact('F-079') }} A deployment that never turns healthy usually points at a missing or wrong token or at a network rule that blocks the connection to Ferrycast.
+
+## When the connection is lost
+
+Networks fail, and the Relay is designed to cope. While it cannot reach Ferrycast, it keeps accepting events from applications and holds them locally. {{ fact('F-076') }} When the connection returns, the Relay forwards what it holds. Operators should alert on a Relay that has been disconnected for a long time, because the local buffer is finite and is better drained before it fills.
+
+## Upgrades
+
+Run a Relay version that Ferrycast still accepts. {{ fact('F-077') }} The release notes record what changed in each Relay version, so read them before an upgrade and plan to upgrade one Relay at a time, confirming its health before touching the next.
+
+Upgrading a Relay means starting a new container from a newer image with the same token and the same configuration. Make sure that the storage the Relay uses for buffering is retained across the restart, because events that were buffered at that moment would otherwise be lost.
+
+## Operating guidance
+
+Run the Relay as a service that is restarted automatically if it exits. Collect its logs with the rest of the platform's logs, and keep them for long enough to investigate an incident. Place it close to the applications that use it, so that the hop between them stays short, and give it a stable network name that applications can use without being reconfigured when the host changes.
+
+If the Relay misbehaves, start with the health check, then the logs, and then the connection to Ferrycast. Most problems turn out to be configuration, and most configuration problems turn out to be the token or the network path.

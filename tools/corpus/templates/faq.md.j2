@@ -1,0 +1,25 @@
+# FAQ
+
+These are the questions that new and experienced teams ask most often. Each answer is short and points to the section that explains the topic in full.
+
+## Accounts and access
+
+**Who can create API keys?** {{ fact('F-119') }} The authentication section explains scopes and how keys are rotated.
+
+**How do I limit what a key can do?** Give it only the scopes that its caller needs. A service that only reads deliveries should not be able to write events. The authentication section lists how scopes work and the API reference lists which endpoint needs which scope.
+
+## Naming and limits
+
+**Is there a limit on the length of a workspace name?** {{ fact('F-121') }} Pick a name that tells colleagues what the workspace is for, such as the product or the environment it serves.
+
+**Where can I find the other limits?** The API reference lists limits in a table, and the runbook on throttling explains how to stay under the rate limit.
+
+## Reliability
+
+**What availability should I expect?** {{ fact('F-122') }} Other tiers and regions have their own targets, which are listed in the section on regions and SLOs.
+
+**What happens when a receiver is down?** Ferrycast retries the delivery and keeps events that still fail in the dead-letter queue. The runbook on delivery failures describes what to do{% if version == 'v2' %}, and the runbook on replaying dead-lettered events describes how to send them again{% endif %}.
+
+## The dashboard
+
+**How fresh are the charts?** {{ fact('F-120') }} If you need the latest information about a specific delivery, open the deliveries view, which reads the records directly.

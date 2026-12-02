@@ -1,0 +1,28 @@
+# Runbook: replaying dead-lettered events
+
+Use this runbook when events have ended up in the dead-letter queue and the cause of their failure has been fixed. Replaying sends the events through delivery again, so that the receivers that missed them can catch up. The procedure applies to events that exhausted their delivery attempts, as described in the architecture section.
+
+## Before you replay
+
+Replaying is only useful when the original problem has been resolved. Confirm that the destination answers requests again, that signature verification passes and that the receiver has the capacity to take the backlog in addition to its normal traffic. If any of these is in doubt, fix it first, because events that fail again return to the dead-letter queue and nothing has been gained.
+
+Decide which events to replay. Not every dead-lettered event is still wanted: some were sent in error, some describe states that have since changed and some have been handled by other means. Replaying a selected subset is usually better than replaying everything.
+
+## Replay the events
+
+#. Open the dead-letter queue in the dashboard and filter by destination and by time, so that the selection matches the incident you are handling.
+#. Review a few of the events to confirm that they are the ones you expect.
+#. Send the replay request. {{ fact('F-101') }} {{ fact('F-102') }}
+#. If the selection is larger than a single request allows, split it and send the parts one after another, checking the outcome of each before sending the next.
+
+## Recognise replayed events
+
+Receivers should be able to tell a replayed event from a fresh one, because replays can arrive long after the events were first produced. {{ fact('F-103') }} Receivers that apply business rules based on the time of arrival should use this to treat replays correctly.
+
+## Watch the replay
+
+A replay runs as a job, and the job can be followed in the dashboard. Watch the success rate while it runs and be ready to stop it if a receiver starts to struggle. {{ fact('F-104') }}
+
+## After the replay
+
+Check that the receivers have processed what they were sent. Compare counts between Ferrycast and the receiver where that is practical, and look at the deliveries view for events that failed again. Record the incident, the cause and the number of events you replayed in your own incident tracker, so that the next replay starts from experience rather than from guesswork.

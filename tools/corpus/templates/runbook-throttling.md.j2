@@ -1,0 +1,37 @@
+# Runbook: throttling and quota exhaustion
+
+Use this runbook when clients receive errors that tell them to slow down, when sending applications report that events are being delayed, or when an alert on throttled requests has fired. It explains what throttling is, how clients should react to it and how to avoid it.
+
+## What throttling is
+
+Ferrycast limits how fast each API key may send requests, so that a burst from one client cannot harm the others. When a client exceeds its allowance, Ferrycast stops accepting its requests for a short while. {{ fact('F-090') }} {{ fact('F-091') }} Treat a throttled request as not accepted and send it again later.
+
+## Read the rate limit headers
+
+Responses tell clients where they stand. {{ fact('F-092') }} Clients that read this header can slow themselves down before they are throttled, which is far better than reacting to errors afterwards. The allowance for a key is described in the table of limits in the API reference and in the paragraph below.
+
+{{ fact('F-095') }}
+
+Use the allowance, together with the traffic you measure, when you plan capacity for a service.
+
+## Respond to throttling
+
+#. Stop sending from the affected key and wait for the period given in the response.
+#. Retry with backoff. Each further failure should increase the wait, up to a ceiling. {{ fact('F-093') }}
+#. Add random variation to the waits, so that many clients that were throttled together do not all return at the same moment.
+#. Log every throttled response with the key, the endpoint and the wait. These records make it easy to see which service is responsible.
+#. If one service is responsible, look at why it sends so much: a loop without a pause, a backlog being replayed at full speed or a change that increased traffic.
+
+## Stay under the limit
+
+Throttling is a signal that traffic has outgrown the way a client sends it. {{ fact('F-094') }} Staying below that level leaves room for bursts and for retries after a failure.
+
+Practical measures help. Send events in batches rather than one at a time, because a batch is a single request. Spread scheduled jobs over time instead of starting them all on the hour. Give high-volume services their own keys, so that a burst from one service does not use up the allowance of another. Smooth traffic with a local queue between the producer and Ferrycast.
+
+## Quota exhaustion
+
+Some limits, such as the maximum number of routes in a workspace, are not about speed but about size. A request that would exceed one of these limits is rejected, and no amount of waiting will make it succeed. Remove what is no longer needed, consolidate configuration, or restructure the integration so that it stays within the limit.
+
+## Review and follow-up
+
+Record which service was throttled, what it was doing and what was changed. If throttling is expected during planned peaks, agree on the behaviour in advance so that nobody has to guess during the peak.

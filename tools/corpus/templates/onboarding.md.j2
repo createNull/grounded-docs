@@ -1,0 +1,44 @@
+# Onboarding
+
+This section takes a new team from nothing to a working integration. It assumes that someone on the team can create a workspace and that the team knows which events it wants to send and where they should go. The steps are short; the first session is mostly about making choices and checking that each piece works before adding the next.
+
+## Start a trial
+
+A team starts by creating a workspace and trying the platform with no commitment. {{ fact('F-105') }} Use the trial to prove the integration end to end with realistic events, not only with a handful of hand-written samples, and invite the colleagues who will own the integration after launch. {{ fact('F-109') }}
+
+## Your first destination
+
+The first event should not depend on any outside system being ready. {{ fact('F-106') }} The sandbox destination is meant for experiments, and teams normally replace it with real destinations as the integration matures.
+
+## Your first event
+
+The quickstart in the dashboard walks through these steps.
+
+#. Create an API key for the workspace and keep it somewhere safe. Use a test key while you are experimenting.
+#. Create a route that matches the events you are about to send and points at the sandbox destination.
+#. Send an event. {{ fact('F-107') }}
+#. Open the deliveries view in the dashboard and find the event. Confirm that it was delivered and read the record of the attempt.
+
+## Your first route
+
+Teams usually start with a broad route and narrow it down later. {{ fact('F-108') }} Keep the first routes simple and use filters sparingly. Complexity can be added later, when the team has seen how its events behave.
+
+{{ injection('F-111', 'tiny') }}
+
+## Data retention in your workspace
+
+New teams often ask how long their events are kept. {{ fact('F-110') }} The retention section explains the periods for logs and the way deletion works, and it should be read before any production data is sent.
+
+## Going to production
+
+Before switching from test keys to live keys, walk through a short checklist.
+
+- Confirm the region of the workspace.
+- Review the scopes of every key and remove any that a service does not use.
+- Set up alerts on delivery failures and on throttled requests, using the runbooks in this manual.
+- Decide who is on call for the integration and make sure that they have access to the dashboard.
+- Rehearse the rotation of a key in a quiet period.
+
+## Where to go next
+
+The API reference is the place for details about endpoints and limits. The architecture section explains why the platform behaves as it does, and the runbooks are there for the day something goes wrong. The FAQ collects questions that new teams ask most often.

@@ -1,0 +1,31 @@
+# Glossary
+
+The terms below are used throughout this manual. Entries are listed in alphabetical order.
+
+::: {.two-column}
+
+**API key.** A secret that identifies the caller of the API and carries the scopes that limit what the caller may do.
+
+**Audit log.** A record of administrative actions in a workspace, such as creating a key or changing a route.
+
+**Dead-letter queue.** The place where events are kept after their delivery attempts are used up, so that operators can inspect them.
+
+**Delivery.** The act of sending an event to a destination, and the record that Ferrycast keeps of its outcome.
+
+**Destination.** A place that events are delivered to, such as a webhook, a message queue or a data warehouse.
+
+**Event.** A message that a client sends to Ferrycast, describing something that happened.
+
+**Region.** A geographic location in which a workspace is hosted.
+
+**Relay.** The self-hosted component that forwards events from private networks to Ferrycast.
+
+**Route.** A rule that matches events and names the destinations that should receive them. {{ fact('F-124') }}
+
+**Scope.** A permission carried by an API key that allows a family of operations.
+
+**SLO.** A service level objective, a target for the availability of the platform.
+
+**Workspace.** The unit in which a customer organises routes, destinations and API keys. {{ fact('F-123') }}
+
+:::

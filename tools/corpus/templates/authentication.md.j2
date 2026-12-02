@@ -1,0 +1,37 @@
+# Authentication
+
+Every request to the Ferrycast API is made on behalf of an API key. The key tells Ferrycast which workspace the request belongs to and which operations the caller may perform. This section explains how to present a key, what the different kinds of key are for, how scopes limit what a key can do and how long a key remains valid.
+
+## Presenting a key
+
+Clients present their key on every request; the key is the only credential. {{ fact('F-046') }} A request without a key, or with a key that Ferrycast does not recognise, is rejected with the unauthorized error described in the API reference. Keys are secrets and should be handled like passwords: keep them out of source control, out of log files and out of client-side code that end users can read.
+
+## Live and test keys
+
+Ferrycast distinguishes keys by their intended use, and the kind of a key can be recognised from the start of its text. {{ fact('F-047') }} {{ fact('F-048') }} The prefix makes it easy to spot a key that was pasted into the wrong place, and it allows secret-scanning tools to find keys that were committed by mistake.
+
+{{ injection('F-054', 'same-color') }}
+
+Use test keys while developing an integration and in automated tests, and switch to live keys only in the environments that serve real traffic. Mixing them up is a common source of confusion, so many teams store them under different names in their secret manager.
+
+## Scopes
+
+A key carries scopes, and each scope allows one family of operations. The API reference lists, for every endpoint, the scope that it needs. {{ fact('F-050') }} Following the principle of least privilege, a key should carry only the scopes that its caller actually uses: a service that only sends events needs permission to write events and nothing else, and a reporting job that only reads deliveries needs nothing beyond that.
+
+When a key lacks a scope that an endpoint requires, the request is rejected with the forbidden error.
+
+## Creating keys
+
+Keys are created in the dashboard by members of a workspace who have the necessary role. {{ fact('F-051') }} If a key is lost, the remedy is to create a replacement and revoke the old key, using the procedure in the runbook on rotating a compromised API key. {{ fact('F-049') }}
+
+Give every key a descriptive name that says which service uses it. When a key must be revoked in a hurry, a good name saves the time that would otherwise be spent finding out where the key is used.
+
+## Key lifetime
+
+Keys do not live forever, and Ferrycast disables the ones that nobody uses. {{ fact('F-052') }} {{ fact('F-053') }}
+
+Plan for expiry rather than reacting to it. Teams that rotate keys on a regular schedule, and that monitor how keys are used, rarely see an outage caused by a key that stopped working. The runbook on rotating a compromised API key describes the same procedure for planned rotation.
+
+## Good practice
+
+Store each key in a secret manager and inject it into services when they start. Give each service its own key, so that revoking one key does not interrupt other services. Review the list of keys regularly and remove those that belong to services that no longer exist. Watch the deliveries and error rates after a rotation to confirm that all callers have picked up the new key.

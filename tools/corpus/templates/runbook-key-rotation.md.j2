@@ -1,0 +1,35 @@
+# Runbook: rotating a compromised API key
+
+Use this runbook when an API key has been exposed, for example by being committed to a repository, pasted into a chat, printed in a log or found on a device that was lost. The same steps apply to planned rotation. The aim is to replace the key without interrupting traffic and to make the old key useless as quickly as possible.
+
+## Before you start
+
+Decide whether the key was exposed or is known to have been misused. If it is known to have been misused, shorten the procedure: create the replacement, deploy it as fast as you can and revoke the old key immediately. If it was only exposed, you can take the time to let the callers switch over.
+
+Find out where the key is used. Services, jobs and scripts that depend on it will break when it is revoked, so list them before you act. Key names that identify the service make this much easier.
+
+## Create the replacement
+
+#. Create a new key with the same scopes as the old one and no more. {{ fact('F-096') }}
+#. Store the new key in the secret manager and deploy it to the services that use the old one.
+#. Confirm in the dashboard that the new key is receiving traffic from every service you listed.
+
+During the switch both keys work side by side. {{ fact('F-098') }} Use that overlap to move callers over, and keep it as short as the situation allows.
+
+## Revoke the old key
+
+{{ fact('F-099') }} Revoke the compromised key as soon as callers have moved to the replacement. {{ fact('F-097') }}
+
+After revocation, watch the error rates for unauthorized responses. A rise means that some caller was missed. Create the missing connection by deploying the new key to it, and do not restore the old key.
+
+## Review the damage
+
+Look at what the key could do and at what it did. The audit log shows administrative actions taken with it, and the deliveries view shows what was sent. If the exposed key could create destinations, check that no destination was added that you do not recognise, because a new destination is a way to copy events to a place you do not control.
+
+## Prevent a repeat
+
+Find out how the key was exposed and close that route. Add secret scanning to repositories, keep keys out of logs, give each service its own key and keep scopes narrow. A narrow key limits what an attacker can do with it, and a key per service limits how many places need attention when one is exposed.
+
+{{ fact('F-100') }}
+
+Planned rotation is the best defence against both exposure and neglect. Rotate keys on a schedule that is comfortably inside this maximum, so that nobody is ever surprised by an expiry, and practise the procedure in this runbook so that the real thing is routine.
