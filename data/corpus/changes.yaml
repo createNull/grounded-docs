@@ -1,0 +1,71 @@
+# Generated from facts.yaml by `uv run python -m tools.corpus.changes`. Do not edit.
+# One entry per v2 change, as defined in docs/corpus-spec.md.
+changes:
+- type: changed_value
+  section: architecture
+  fact_ids:
+  - F-007
+  unit: seconds
+  v1: 10
+  v2: 15
+- type: changed_value
+  section: api-reference
+  fact_ids:
+  - F-030
+  unit: seconds
+  v1: 30
+  v2: 60
+- type: changed_value
+  section: api-reference
+  fact_ids:
+  - F-032
+  unit: events
+  v1: 500
+  v2: 1000
+- type: changed_value
+  section: data-retention
+  fact_ids:
+  - F-058
+  unit: days
+  v1: 365
+  v2: 540
+- type: changed_value
+  section: regions-slos
+  fact_ids:
+  - F-070
+  unit: percent
+  v1: 99.92
+  v2: 99.95
+- type: changed_value
+  section: deployment
+  fact_ids:
+  - F-077
+  v1: '2.4'
+  v2: '2.6'
+- type: changed_value
+  section: onboarding
+  fact_ids:
+  - F-105
+  unit: days
+  v1: 14
+  v2: 30
+- type: removed_section
+  section: api-reference
+  fact_ids:
+  - F-043
+  - F-044
+  - F-045
+- type: added_section
+  section: runbook-replay-dead-letters
+  fact_ids:
+  - F-101
+  - F-102
+  - F-103
+  - F-104
+- type: resolved_contradiction
+  section: onboarding
+  fact_ids:
+  - F-110
+  unit: days
+  v1: 7
+  v2: 30
