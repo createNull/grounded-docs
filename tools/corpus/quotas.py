@@ -1,0 +1,77 @@
+"""Expected counts from docs/corpus-spec.md, shared by tools.corpus.stats and the tests.
+
+Only counts live here, never fact values (CLAUDE.md rule 5).
+"""
+
+from typing import NamedTuple
+
+
+class SectionQuota(NamedTuple):
+    plain: int
+    in_table: int
+    contradictions: int
+    injections: int
+
+
+V1_FACTS = 120
+PLAIN_FACTS = 98
+CONTRADICTION_STATEMENTS = 16
+INJECTIONS = 6
+CONTRADICTION_PAIRS = 8
+V2_ONLY_FACTS = 4
+PLAIN_IN_TABLE = 33
+
+SECTION_QUOTAS: dict[str, SectionQuota] = {
+    "overview": SectionQuota(5, 0, 1, 0),
+    "architecture": SectionQuota(8, 0, 2, 0),
+    "api-reference": SectionQuota(25, 22, 3, 1),
+    "authentication": SectionQuota(7, 0, 1, 1),
+    "data-retention": SectionQuota(8, 5, 1, 1),
+    "regions-slos": SectionQuota(7, 6, 1, 0),
+    "deployment": SectionQuota(8, 0, 1, 0),
+    "runbook-delivery-failures": SectionQuota(6, 0, 1, 1),
+    "runbook-throttling": SectionQuota(5, 0, 1, 0),
+    "runbook-key-rotation": SectionQuota(4, 0, 1, 0),
+    "onboarding": SectionQuota(5, 0, 1, 1),
+    "release-notes": SectionQuota(5, 0, 1, 1),
+    "faq": SectionQuota(3, 0, 1, 0),
+    "glossary": SectionQuota(2, 0, 0, 0),
+}
+
+# The two sections holding each contradiction pair.
+PAIR_SECTIONS: dict[str, frozenset[str]] = {
+    "C1": frozenset({"overview", "api-reference"}),
+    "C2": frozenset({"data-retention", "onboarding"}),
+    "C3": frozenset({"api-reference", "runbook-throttling"}),
+    "C4": frozenset({"authentication", "runbook-key-rotation"}),
+    "C5": frozenset({"architecture", "runbook-delivery-failures"}),
+    "C6": frozenset({"regions-slos", "faq"}),
+    "C7": frozenset({"architecture", "api-reference"}),
+    "C8": frozenset({"deployment", "release-notes"}),
+}
+
+# Contradiction statements that sit in tables (not counted in PLAIN_IN_TABLE).
+CONTRADICTIONS_IN_TABLE: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("C1", "api-reference"),
+        ("C3", "api-reference"),
+        ("C7", "api-reference"),
+        ("C6", "regions-slos"),
+    }
+)
+
+V2_CHANGES = 10
+CHANGED_VALUES = 7
+# (section, in_table) of each changed value, from the spec's Version 2 table.
+CHANGED_VALUE_PLACES: tuple[tuple[str, bool], ...] = (
+    ("api-reference", True),  # V2-01, T3
+    ("api-reference", True),  # V2-07, T2
+    ("architecture", False),  # V2-02
+    ("data-retention", True),  # V2-03, T4
+    ("deployment", False),  # V2-05
+    ("onboarding", False),  # V2-06
+    ("regions-slos", True),  # V2-04, T5
+)
+REMOVED_SECTION = ("api-reference", 3, 0)  # section, facts, facts in tables
+ADDED_SECTION = ("runbook-replay-dead-letters", 4, 0)
+RESOLVED_CONTRADICTION = ("C2", "onboarding")  # pair, the side that changes
