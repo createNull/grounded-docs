@@ -9,6 +9,11 @@ from typing import NamedTuple
 
 from tools.corpus import quotas
 from tools.corpus.changes import derive_changes
+from tools.corpus.questions import (
+    change_keys,
+    load_questions,
+    questions_touching_changes,
+)
 from tools.corpus.registry import Registry, V2Added, load_registry
 
 
@@ -45,6 +50,7 @@ def compute_rows(registry: Registry) -> list[Row]:
     rows += _section_rows(registry)
     rows += _pair_rows(registry)
     rows += _change_rows(registry)
+    rows += _question_rows(registry)
     return rows
 
 
@@ -124,6 +130,28 @@ def _change_rows(registry: Registry) -> list[Row]:
             resolved_named,
         ),
     ]
+
+
+def _question_rows(registry: Registry) -> list[Row]:
+    questions = load_questions().questions
+    rows = [_count_row("questions", quotas.QUESTIONS_TOTAL, len(questions))]
+    for qtype, expected in quotas.QUESTIONS_PER_TYPE.items():
+        of_type = [q for q in questions if q.type == qtype]
+        rows.append(_count_row(f"questions: {qtype}", expected, len(of_type)))
+        held = round(quotas.HOLDOUT_SHARE * expected)
+        rows.append(_count_row(f"holdout: {qtype}", held, sum(q.holdout for q in of_type)))
+    touching = sum(q.v2_expected is not None for q in questions)
+    rows.append(
+        _count_row(
+            f"questions touching v2 changes ({touching}; minimum {quotas.MIN_V2_QUESTIONS})",
+            True,
+            touching >= quotas.MIN_V2_QUESTIONS,
+        )
+    )
+    covered = set(questions_touching_changes(questions, registry))
+    rows.append(_count_row("v2 changes covered by questions", quotas.V2_CHANGES, len(covered)))
+    rows.append(_count_row("v2 changes not covered", [], sorted(change_keys(registry) - covered)))
+    return rows
 
 
 def format_table(rows: list[Row]) -> str:

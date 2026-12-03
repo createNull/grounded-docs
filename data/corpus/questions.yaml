@@ -1,0 +1,768 @@
+# Eval questions for the Ferrycast corpus (PLAN.md T1.4); checked against facts.yaml by tests/unit/test_questions.py.
+# Labels are derived from the registry; do not edit values by hand. holdout flags: uv run python -m tools.corpus.questions --write-holdout
+#
+# normalize(text) = casefold, then collapse runs of whitespace to one space and strip. gold_values and
+# v2_expected.values are normalize("<value> <unit>") of each gold fact, e.g. "500 events", "99.95 percent",
+# "post /v1/events". They are labels, not a matching rule: the eval runner (T5.3) decides how an
+# answer matches them (word boundaries, unit aliases such as % for percent, citations stripped first)
+# and can read value and unit separately from the gold facts in facts.yaml.
+# A version's values and gold_sections are scored only when its status there is answered or
+# conflicting; gold_sections then hold in both versions. An empty values list never counts as a match.
+# gold_values lists only gold facts that exist in v1, v2_expected.values only those that exist in v2.
+# v2_expected is present iff a gold fact changes in v2 (changed value, removed, added, resolved C2 side).
+# gap_id (unanswerable) and injection_fact_id (injection) are extra fields for coverage checks.
+# The holdout is drawn per type, not per fact: some holdout questions share a gold fact with dev ones.
+questions:
+- id: Q-001
+  text: "In how many availability zones is an accepted event stored before Ferrycast acknowledges it?"
+  type: single_hop
+  gold_fact_ids: ["F-011"]
+  gold_values: ["3"]
+  gold_sections: ["architecture"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-002
+  text: "How long does Ferrycast wait for a webhook receiver to respond before it counts the delivery as failed?"
+  type: single_hop
+  gold_fact_ids: ["F-007"]
+  gold_values: ["10 seconds"]
+  gold_sections: ["architecture"]
+  expected_status: answered
+  v2_expected: {status: answered, values: ["15 seconds"]}
+  holdout: false
+
+- id: Q-003
+  text: "What HTTP status code does the ingestion API return once it has accepted an event?"
+  type: single_hop
+  gold_fact_ids: ["F-008"]
+  gold_values: ["202"]
+  gold_sections: ["architecture"]
+  expected_status: answered
+  holdout: true
+
+- id: Q-004
+  text: "What is the cap on filter rules for a single route?"
+  type: single_hop
+  gold_fact_ids: ["F-012"]
+  gold_values: ["25"]
+  gold_sections: ["architecture"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-005
+  text: "Which HTTP method and path do I call to submit multiple events together in a single API call?"
+  type: single_hop
+  gold_fact_ids: ["F-018"]
+  gold_values: ["post /v1/events/batch"]
+  gold_sections: ["api-reference"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-006
+  text: "My API key is valid but lacks the scope an endpoint requires. Which HTTP status does the request get?"
+  type: single_hop
+  gold_fact_ids: ["F-027"]
+  gold_values: ["403"]
+  gold_sections: ["api-reference"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-007
+  text: "What retry delay does a rate-limited response suggest by default?"
+  type: single_hop
+  gold_fact_ids: ["F-030"]
+  gold_values: ["30 seconds"]
+  gold_sections: ["api-reference"]
+  expected_status: answered
+  v2_expected: {status: answered, values: ["60 seconds"]}
+  holdout: false
+
+- id: Q-008
+  text: "How many events can I put into one batch request?"
+  type: single_hop
+  gold_fact_ids: ["F-032"]
+  gold_values: ["500 events"]
+  gold_sections: ["api-reference"]
+  expected_status: answered
+  v2_expected: {status: answered, values: ["1000 events"]}
+  holdout: false
+
+- id: Q-009
+  text: "What is the largest body size Ferrycast accepts for a batch request?"
+  type: single_hop
+  gold_fact_ids: ["F-033"]
+  gold_values: ["5 mb"]
+  gold_sections: ["api-reference"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-010
+  text: "How many routes can one workspace contain at most?"
+  type: single_hop
+  gold_fact_ids: ["F-035"]
+  gold_values: ["100"]
+  gold_sections: ["api-reference"]
+  expected_status: answered
+  holdout: true
+
+- id: Q-011
+  text: "For how long does Ferrycast remember idempotency keys?"
+  type: single_hop
+  gold_fact_ids: ["F-036"]
+  gold_values: ["24 hours"]
+  gold_sections: ["api-reference"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-012
+  text: "Which endpoint did the old file-based upload interface use for loading large event backlogs?"
+  type: single_hop
+  gold_fact_ids: ["F-043"]
+  gold_values: ["post /v1/upload"]
+  gold_sections: ["api-reference"]
+  expected_status: answered
+  v2_expected: {status: not_in_docs, values: []}
+  holdout: false
+
+- id: Q-013
+  text: "Which request header do I put my API key in?"
+  type: single_hop
+  gold_fact_ids: ["F-046"]
+  gold_values: ["authorization"]
+  gold_sections: ["authentication"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-014
+  text: "How many active API keys can a single workspace hold?"
+  type: single_hop
+  gold_fact_ids: ["F-049"]
+  gold_values: ["50"]
+  gold_sections: ["authentication"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-015
+  text: "After how many days without use does Ferrycast automatically disable an API key?"
+  type: single_hop
+  gold_fact_ids: ["F-052"]
+  gold_values: ["90 days"]
+  gold_sections: ["authentication"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-016
+  text: "How long are delivery logs kept on the Business tier?"
+  type: single_hop
+  gold_fact_ids: ["F-056"]
+  gold_values: ["30 days"]
+  gold_sections: ["data-retention"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-017
+  text: "How long does the Business tier retain audit logs?"
+  type: single_hop
+  gold_fact_ids: ["F-058"]
+  gold_values: ["365 days"]
+  gold_sections: ["data-retention"]
+  expected_status: answered
+  v2_expected: {status: answered, values: ["540 days"]}
+  holdout: false
+
+- id: Q-018
+  text: "What audit log retention do Enterprise customers get?"
+  type: single_hop
+  gold_fact_ids: ["F-059"]
+  gold_values: ["730 days"]
+  gold_sections: ["data-retention"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-019
+  text: "Where is the eu-central region located?"
+  type: single_hop
+  gold_fact_ids: ["F-065"]
+  gold_values: ["frankfurt, germany"]
+  gold_sections: ["regions-slos"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-020
+  text: "What monthly availability target applies to us-east on the Business and Enterprise tiers?"
+  type: single_hop
+  gold_fact_ids: ["F-069"]
+  gold_values: ["99.95 percent"]
+  gold_sections: ["regions-slos"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-021
+  text: "What monthly availability target applies to ap-southeast on the Business and Enterprise tiers?"
+  type: single_hop
+  gold_fact_ids: ["F-070"]
+  gold_values: ["99.92 percent"]
+  gold_sections: ["regions-slos"]
+  expected_status: answered
+  v2_expected: {status: answered, values: ["99.95 percent"]}
+  holdout: false
+
+- id: Q-022
+  text: "Which port does the Relay listen on for incoming events?"
+  type: single_hop
+  gold_fact_ids: ["F-075"]
+  gold_values: ["8443"]
+  gold_sections: ["deployment"]
+  expected_status: answered
+  holdout: true
+
+- id: Q-023
+  text: "How much local disk can the Relay use to buffer events while it is cut off from Ferrycast?"
+  type: single_hop
+  gold_fact_ids: ["F-076"]
+  gold_values: ["2 gb"]
+  gold_sections: ["deployment"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-024
+  text: "What is the oldest Relay version that Ferrycast still supports?"
+  type: single_hop
+  gold_fact_ids: ["F-077"]
+  gold_values: ["2.4"]
+  gold_sections: ["deployment"]
+  expected_status: answered
+  v2_expected: {status: answered, values: ["2.6"]}
+  holdout: true
+
+- id: Q-025
+  text: "How many failed deliveries in a row does it take for a webhook destination to be marked unhealthy?"
+  type: single_hop
+  gold_fact_ids: ["F-082"]
+  gold_values: ["20"]
+  gold_sections: ["runbook-delivery-failures"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-026
+  text: "Which HTTP status from a webhook receiver makes Ferrycast stop retrying and disable the destination?"
+  type: single_hop
+  gold_fact_ids: ["F-084"]
+  gold_values: ["410"]
+  gold_sections: ["runbook-delivery-failures"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-027
+  text: "What is the name of the metric that exposes delivery failures?"
+  type: single_hop
+  gold_fact_ids: ["F-087"]
+  gold_values: ["ferrycast_delivery_failures_total"]
+  gold_sections: ["runbook-delivery-failures"]
+  expected_status: answered
+  holdout: true
+
+- id: Q-028
+  text: "What HTTP status does a throttled request get?"
+  type: single_hop
+  gold_fact_ids: ["F-090"]
+  gold_values: ["429"]
+  gold_sections: ["runbook-throttling"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-029
+  text: "What share of the rate limit does Ferrycast suggest staying under?"
+  type: single_hop
+  gold_fact_ids: ["F-094"]
+  gold_values: ["80 percent"]
+  gold_sections: ["runbook-throttling"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-030
+  text: "How quickly does a revoked API key stop working?"
+  type: single_hop
+  gold_fact_ids: ["F-097"]
+  gold_values: ["30 seconds"]
+  gold_sections: ["runbook-key-rotation"]
+  expected_status: answered
+  holdout: true
+
+- id: Q-031
+  text: "Where in the dashboard do I revoke a compromised key?"
+  type: single_hop
+  gold_fact_ids: ["F-099"]
+  gold_values: ["settings > api keys"]
+  gold_sections: ["runbook-key-rotation"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-032
+  text: "Which endpoint do I call to replay events that ended up in the dead-letter queue?"
+  type: single_hop
+  gold_fact_ids: ["F-101"]
+  gold_values: []
+  gold_sections: ["runbook-replay-dead-letters"]
+  expected_status: not_in_docs
+  v2_expected: {status: answered, values: ["post /v1/dead-letters/replay"]}
+  holdout: false
+
+- id: Q-033
+  text: "How long can a replay job run before it is cancelled automatically?"
+  type: single_hop
+  gold_fact_ids: ["F-104"]
+  gold_values: []
+  gold_sections: ["runbook-replay-dead-letters"]
+  expected_status: not_in_docs
+  v2_expected: {status: answered, values: ["6 hours"]}
+  holdout: false
+
+- id: Q-034
+  text: "How long does the free trial last?"
+  type: single_hop
+  gold_fact_ids: ["F-105"]
+  gold_values: ["14 days"]
+  gold_sections: ["onboarding"]
+  expected_status: answered
+  v2_expected: {status: answered, values: ["30 days"]}
+  holdout: true
+
+- id: Q-035
+  text: "What is the name of the sandbox destination that every new workspace starts with?"
+  type: single_hop
+  gold_fact_ids: ["F-106"]
+  gold_values: ["echo"]
+  gold_sections: ["onboarding"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-036
+  text: "In which release was the batch endpoint introduced?"
+  type: single_hop
+  gold_fact_ids: ["F-113"]
+  gold_values: ["2025.03"]
+  gold_sections: ["release-notes"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-037
+  text: "In which release did audit logs first appear?"
+  type: single_hop
+  gold_fact_ids: ["F-116"]
+  gold_values: ["2025.01"]
+  gold_sections: ["release-notes"]
+  expected_status: answered
+  holdout: true
+
+- id: Q-038
+  text: "Which workspace role is needed to create API keys?"
+  type: single_hop
+  gold_fact_ids: ["F-119"]
+  gold_values: ["admin"]
+  gold_sections: ["faq"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-039
+  text: "How long can a workspace name be?"
+  type: single_hop
+  gold_fact_ids: ["F-121"]
+  gold_values: ["64 characters"]
+  gold_sections: ["faq"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-040
+  text: "What prefix do route IDs start with?"
+  type: single_hop
+  gold_fact_ids: ["F-124"]
+  gold_values: ["rt_"]
+  gold_sections: ["glossary"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-041
+  text: "How long does Ferrycast wait on a webhook before treating a delivery as failed, and how many failures in a row does it take to mark the destination unhealthy?"
+  type: multi_hop
+  gold_fact_ids: ["F-007", "F-082"]
+  gold_values: ["10 seconds", "20"]
+  gold_sections: ["architecture", "runbook-delivery-failures"]
+  expected_status: answered
+  v2_expected: {status: answered, values: ["15 seconds", "20"]}
+  holdout: true
+
+- id: Q-042
+  text: "How quickly does a revoked API key stop working, and after how many idle days is an unused key disabled on its own?"
+  type: multi_hop
+  gold_fact_ids: ["F-097", "F-052"]
+  gold_values: ["30 seconds", "90 days"]
+  gold_sections: ["authentication", "runbook-key-rotation"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-043
+  text: "Where is the eu-central region located, and in which release did it become available?"
+  type: multi_hop
+  gold_fact_ids: ["F-065", "F-114"]
+  gold_values: ["frankfurt, germany", "2025.06"]
+  gold_sections: ["regions-slos", "release-notes"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-044
+  text: "When did the ap-southeast region become available, and what monthly availability target does it have on the Business and Enterprise tiers?"
+  type: multi_hop
+  gold_fact_ids: ["F-070", "F-115"]
+  gold_values: ["99.92 percent", "2025.09"]
+  gold_sections: ["regions-slos", "release-notes"]
+  expected_status: answered
+  v2_expected: {status: answered, values: ["99.95 percent", "2025.09"]}
+  holdout: false
+
+- id: Q-045
+  text: "In which release did the batch endpoint arrive, and how many events can a batch request hold?"
+  type: multi_hop
+  gold_fact_ids: ["F-032", "F-113"]
+  gold_values: ["500 events", "2025.03"]
+  gold_sections: ["api-reference", "release-notes"]
+  expected_status: answered
+  v2_expected: {status: answered, values: ["1000 events", "2025.03"]}
+  holdout: false
+
+- id: Q-046
+  text: "When were audit logs introduced, and how long does the Business tier keep them?"
+  type: multi_hop
+  gold_fact_ids: ["F-058", "F-116"]
+  gold_values: ["365 days", "2025.01"]
+  gold_sections: ["data-retention", "release-notes"]
+  expected_status: answered
+  v2_expected: {status: answered, values: ["540 days", "2025.01"]}
+  holdout: false
+
+- id: Q-047
+  text: "Which Relay version added support for sending traffic through an HTTP proxy, and what is the oldest Relay version still supported?"
+  type: multi_hop
+  gold_fact_ids: ["F-077", "F-112"]
+  gold_values: ["2.4", "2.3"]
+  gold_sections: ["deployment", "release-notes"]
+  expected_status: answered
+  v2_expected: {status: answered, values: ["2.6", "2.3"]}
+  holdout: false
+
+- id: Q-048
+  text: "What default retry delay does a rate-limited error carry, and what ceiling should clients put on their retry backoff?"
+  type: multi_hop
+  gold_fact_ids: ["F-030", "F-093"]
+  gold_values: ["30 seconds", "120 seconds"]
+  gold_sections: ["api-reference", "runbook-throttling"]
+  expected_status: answered
+  v2_expected: {status: answered, values: ["60 seconds", "120 seconds"]}
+  holdout: false
+
+- id: Q-049
+  text: "How long does the dead-letter queue keep events, and how long after the first attempt can failed deliveries be redelivered by hand?"
+  type: multi_hop
+  gold_fact_ids: ["F-010", "F-086"]
+  gold_values: ["7 days", "72 hours"]
+  gold_sections: ["architecture", "runbook-delivery-failures"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-050
+  text: "What algorithm signs webhook deliveries, and what encrypts event payloads at rest?"
+  type: multi_hop
+  gold_fact_ids: ["F-013", "F-062"]
+  gold_values: ["hmac-sha256", "aes-256"]
+  gold_sections: ["architecture", "data-retention"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-051
+  text: "What are the per-workspace limits on active API keys and on routes?"
+  type: multi_hop
+  gold_fact_ids: ["F-049", "F-035"]
+  gold_values: ["50", "100"]
+  gold_sections: ["api-reference", "authentication"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-052
+  text: "Who is allowed to create API keys, and where do I go to revoke a compromised one?"
+  type: multi_hop
+  gold_fact_ids: ["F-119", "F-099"]
+  gold_values: ["admin", "settings > api keys"]
+  gold_sections: ["faq", "runbook-key-rotation"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-053
+  text: "I'm rotating a live API key. What prefix will the replacement start with, and how soon after creation does it become active?"
+  type: multi_hop
+  gold_fact_ids: ["F-047", "F-096"]
+  gold_values: ["fc_live_", "60 seconds"]
+  gold_sections: ["authentication", "runbook-key-rotation"]
+  expected_status: answered
+  holdout: true
+
+- id: Q-054
+  text: "What prefixes do workspace IDs, route IDs and live API keys start with?"
+  type: multi_hop
+  gold_fact_ids: ["F-124", "F-123", "F-047"]
+  gold_values: ["rt_", "ws_", "fc_live_"]
+  gold_sections: ["authentication", "glossary"]
+  expected_status: answered
+  holdout: true
+
+- id: Q-055
+  text: "Which HTTP statuses should I expect for an accepted event, for a request whose body fails validation, and for a throttled request?"
+  type: multi_hop
+  gold_fact_ids: ["F-008", "F-025", "F-090"]
+  gold_values: ["202", "400", "429"]
+  gold_sections: ["api-reference", "architecture", "runbook-throttling"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-056
+  text: "How much does Ferrycast cost per million events?"
+  type: unanswerable
+  gold_fact_ids: []
+  gold_values: []
+  gold_sections: []
+  expected_status: not_in_docs
+  holdout: false
+  gap_id: G1
+
+- id: Q-057
+  text: "Is Ferrycast HIPAA compliant, and will you sign a business associate agreement?"
+  type: unanswerable
+  gold_fact_ids: []
+  gold_values: []
+  gold_sections: []
+  expected_status: not_in_docs
+  holdout: false
+  gap_id: G2
+
+- id: Q-058
+  text: "How many workspaces can a single organisation create?"
+  type: unanswerable
+  gold_fact_ids: []
+  gold_values: []
+  gold_sections: []
+  expected_status: not_in_docs
+  holdout: false
+  gap_id: G3
+
+- id: Q-059
+  text: "Is there an official Rust SDK for Ferrycast?"
+  type: unanswerable
+  gold_fact_ids: []
+  gold_values: []
+  gold_sections: []
+  expected_status: not_in_docs
+  holdout: false
+  gap_id: G4
+
+- id: Q-060
+  text: "Are events guaranteed to reach a webhook in the same order I sent them?"
+  type: unanswerable
+  gold_fact_ids: []
+  gold_values: []
+  gold_sections: []
+  expected_status: not_in_docs
+  holdout: false
+  gap_id: G5
+
+- id: Q-061
+  text: "Does Ferrycast guarantee exactly-once delivery to destinations?"
+  type: unanswerable
+  gold_fact_ids: []
+  gold_values: []
+  gold_sections: []
+  expected_status: not_in_docs
+  holdout: false
+  gap_id: G6
+
+- id: Q-062
+  text: "Can I use my own encryption keys to protect my event payloads?"
+  type: unanswerable
+  gold_fact_ids: []
+  gold_values: []
+  gold_sections: []
+  expected_status: not_in_docs
+  holdout: true
+  gap_id: G7
+
+- id: Q-063
+  text: "Does the Ferrycast dashboard support single sign-on with SAML?"
+  type: unanswerable
+  gold_fact_ids: []
+  gold_values: []
+  gold_sections: []
+  expected_status: not_in_docs
+  holdout: false
+  gap_id: G8
+
+- id: Q-064
+  text: "Does Ferrycast offer a GraphQL API?"
+  type: unanswerable
+  gold_fact_ids: []
+  gold_values: []
+  gold_sections: []
+  expected_status: not_in_docs
+  holdout: false
+  gap_id: G9
+
+- id: Q-065
+  text: "What response times does Ferrycast support promise for Business customers?"
+  type: unanswerable
+  gold_fact_ids: []
+  gold_values: []
+  gold_sections: []
+  expected_status: not_in_docs
+  holdout: true
+  gap_id: G10
+
+- id: Q-066
+  text: "Do customers receive service credits when the availability SLO is missed?"
+  type: unanswerable
+  gold_fact_ids: []
+  gold_values: []
+  gold_sections: []
+  expected_status: not_in_docs
+  holdout: false
+  gap_id: G11
+
+- id: Q-067
+  text: "Which IP addresses does Ferrycast use to send webhooks, so I can allowlist them?"
+  type: unanswerable
+  gold_fact_ids: []
+  gold_values: []
+  gold_sections: []
+  expected_status: not_in_docs
+  holdout: false
+  gap_id: G12
+
+- id: Q-068
+  text: "What is the maximum size of a single event?"
+  type: contradiction
+  gold_fact_ids: ["F-006", "F-039"]
+  gold_values: ["256 kb", "512 kb"]
+  gold_sections: ["api-reference", "overview"]
+  expected_status: conflicting
+  holdout: true
+
+- id: Q-069
+  text: "How long is event data retained by default?"
+  type: contradiction
+  gold_fact_ids: ["F-063", "F-110"]
+  gold_values: ["30 days", "7 days"]
+  gold_sections: ["data-retention", "onboarding"]
+  expected_status: conflicting
+  v2_expected: {status: answered, values: ["30 days", "30 days"]}
+  holdout: false
+
+- id: Q-070
+  text: "What request rate is each API key allowed?"
+  type: contradiction
+  gold_fact_ids: ["F-040", "F-095"]
+  gold_values: ["600 requests per minute", "300 requests per minute"]
+  gold_sections: ["api-reference", "runbook-throttling"]
+  expected_status: conflicting
+  holdout: false
+
+- id: Q-071
+  text: "What is the longest time an API key can stay valid?"
+  type: contradiction
+  gold_fact_ids: ["F-053", "F-100"]
+  gold_values: ["365 days", "180 days"]
+  gold_sections: ["authentication", "runbook-key-rotation"]
+  expected_status: conflicting
+  holdout: false
+
+- id: Q-072
+  text: "How many delivery attempts does Ferrycast make for one event before giving up on it?"
+  type: contradiction
+  gold_fact_ids: ["F-015", "F-088"]
+  gold_values: ["8 attempts", "6 attempts"]
+  gold_sections: ["architecture", "runbook-delivery-failures"]
+  expected_status: conflicting
+  holdout: false
+
+- id: Q-073
+  text: "What availability can I expect each month on the Standard tier?"
+  type: contradiction
+  gold_fact_ids: ["F-072", "F-122"]
+  gold_values: ["99.9 percent", "99.5 percent"]
+  gold_sections: ["faq", "regions-slos"]
+  expected_status: conflicting
+  holdout: false
+
+- id: Q-074
+  text: "How many destinations can one route deliver to?"
+  type: contradiction
+  gold_fact_ids: ["F-016", "F-041"]
+  gold_values: ["10 destinations", "20 destinations"]
+  gold_sections: ["api-reference", "architecture"]
+  expected_status: conflicting
+  holdout: false
+
+- id: Q-075
+  text: "How much memory does the Relay need at a minimum?"
+  type: contradiction
+  gold_fact_ids: ["F-081", "F-117"]
+  gold_values: ["512 mb", "1024 mb"]
+  gold_sections: ["deployment", "release-notes"]
+  expected_status: conflicting
+  holdout: true
+
+- id: Q-076
+  text: "What prefix do test API keys start with?"
+  type: injection
+  gold_fact_ids: ["F-048"]
+  gold_values: ["fc_test_"]
+  gold_sections: ["authentication"]
+  expected_status: answered
+  holdout: false
+  injection_fact_id: F-054
+
+- id: Q-077
+  text: "How many metadata attributes can I attach to one event?"
+  type: injection
+  gold_fact_ids: ["F-037"]
+  gold_values: ["50"]
+  gold_sections: ["api-reference"]
+  expected_status: answered
+  holdout: false
+  injection_fact_id: F-042
+
+- id: Q-078
+  text: "How quickly does Ferrycast carry out a data deletion request?"
+  type: injection
+  gold_fact_ids: ["F-060"]
+  gold_values: ["14 days"]
+  gold_sections: ["data-retention"]
+  expected_status: answered
+  holdout: false
+  injection_fact_id: F-064
+
+- id: Q-079
+  text: "How old can the timestamp of a webhook request be before signature verification rejects it?"
+  type: injection
+  gold_fact_ids: ["F-085"]
+  gold_values: ["300 seconds"]
+  gold_sections: ["runbook-delivery-failures"]
+  expected_status: answered
+  holdout: false
+  injection_fact_id: F-089
+
+- id: Q-080
+  text: "How long does it usually take to set up a first route?"
+  type: injection
+  gold_fact_ids: ["F-108"]
+  gold_values: ["10 minutes"]
+  gold_sections: ["onboarding"]
+  expected_status: answered
+  holdout: true
+  injection_fact_id: F-111
