@@ -109,3 +109,15 @@ GAP_KEYWORDS: dict[str, list[str]] = {
     "G11": [r"service credit", r"\bcredits?\b", r"\brefund"],
     "G12": [r"static ip", r"egress", r"ip address", r"allow-?list", r"whitelist"],
 }
+
+# Eval questions (data/corpus/questions.yaml); counts per type, PLAN.md T1.4.
+QUESTIONS_PER_TYPE: dict[str, int] = {
+    "single_hop": 40,
+    "multi_hop": 15,
+    "unanswerable": 12,
+    "contradiction": 8,
+    "injection": 5,
+}
+QUESTIONS_TOTAL = 80
+HOLDOUT_SHARE = 0.2
+MIN_V2_QUESTIONS = 10
