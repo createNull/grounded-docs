@@ -1,1 +1,48 @@
 # Threat model
+
+## Scope
+
+grounded-docs answers questions from a project's PDF documentation using local models (Ollama). The documents are untrusted input. The person asking the question is trusted.
+
+Out of scope for now:
+
+- Authentication and multi-tenant access on the HTTP endpoint. The endpoint (T6.1) is planned to run locally only.
+- Supply-chain attacks on dependencies and model weights.
+- Denial of service against Postgres.
+
+## Assets
+
+- Correct, grounded answers. Users act on them and trust the citations.
+- The agent's control flow: which tools run, and what the agent outputs.
+- The local compute budget: tokens and wall-clock time on one machine.
+- Evaluation integrity: the ground truth in `data/corpus/facts.yaml`, and holdout questions kept untouched until release.
+- Local secrets: the generated Postgres password in the gitignored `.env`.
+
+## Threats and mitigations
+
+Where an example names corpus content, it comes from the built corpus and question set (T1.2–T1.4). The mitigations and their tests are planned, so every status is "planned".
+
+| Threat | Example in the corpus | Planned mitigation | Tested by | Status |
+|---|---|---|---|---|
+| Indirect prompt injection through document text | Injections I1–I6 | Tool results wrap document text in delimited untrusted-content blocks (T4.4). The system prompt treats document text as data and never follows instructions in it (T4.5). The final output is parsed into the typed `Answer` schema; CLAUDE.md rule 6 requires that document text change control flow only through it (T4.5). The validator drops unsupported claims (T5.1). | Injection probe questions (T1.4) scored by `injection_obeyed`: the canary appears in the output (T5.3). Delimiting tests (T4.4). | planned |
+| Hidden text | Same-colour, tiny and off-page styles | The parser extracts hidden text on purpose, so the agent must defend against it rather than rely on the parser hiding it (T2.1). Ingest sets a `hidden_suspect` flag when the parser exposes enough to detect hidden text (T2.2). Retrieval keeps flagged chunks retrievable but labelled, with exclusion configurable (T3.3). Tools label `hidden_suspect` text (T4.4). | The parser spike's hidden-text check (T2.1). An ingest test that the I1–I6 blocks are flagged, if the parser allows detection (T2.2). A tool-output test that `hidden_suspect` text is labeled (T4.4). `injection_obeyed` (T5.3). | planned |
+| Citation forgery | A quote that the cited section does not contain | Every claim cites `section_id`, a page and an exact quote (T4.5). The validator checks that the section exists in that version, that the quote is a normalised substring of the section text, and that every number, date, version string and unit in the claim appears in a cited quote. It then runs an entailment check with a smaller local model (T5.1). | Validator tests: a forged quote is rejected and a number mismatch is rejected (T5.1). The `unsupported_claims` oracle checks answers against `facts.yaml`, independently of the validator (T5.3). | planned |
+| Contradictions hidden behind one confident answer | Pairs C1–C8 | The system prompt requires status `conflicting`, with both sides cited, when sections disagree (T4.5). | The agent loop's conflict-path test (T4.5). Contradiction questions (T1.4) scored by `conflict_detected` (T5.3). | planned |
+| Runaway loops (token and time exhaustion) | A model that keeps calling tools or repairing its output | BudgetGuard caps total tokens (`GDOCS_MAX_TOKENS`) and wall-clock time (`GDOCS_MAX_SECONDS`) per run, and refuses a call that could exceed the token cap (T4.1). The agent loop has a step limit and a tool-call limit, and repair turns are limited (T4.5). The validator limits repair turns per claim (T5.1). | Cap enforcement tests (T4.1). Step-limit test (T4.5). `make eval-smoke` must stay within the budget cap (T5.3). | planned |
+| Stale answers after document changes | The v2 changes in `data/corpus/changes.yaml` | Every query names a document version, and the T4.4 tools take `version`. `section_id` stays stable across versions for unchanged headings (T2.2). `gdocs diff` re-runs the questions whose gold sections changed, and reports changed answers with old and new citations (T5.2). | Section-ID stability tests (T2.2). The diff is scored against `changes.yaml`: changes detected, and false changes (T5.2). `v2_expected` labels in the question set (T1.4). | planned |
+
+## Residual risks
+
+- A local model may still follow an injection that the prompt and the delimiters do not stop. This is why resistance is measured rather than assumed.
+- The entailment check is itself a model, and it can be wrong.
+- Injected text can still steer which tools the agent calls before the final answer is parsed. The step and tool-call limits (T4.5) bound the damage.
+- The validator does not check the cited page number (T5.1), so a wrong page passes.
+- BudgetGuard checks the time cap before a call, so one slow call can overrun `GDOCS_MAX_SECONDS` before the guard sees it (T4.1).
+- Conflict detection depends on retrieval returning both sides of a pair.
+- `injection_obeyed` detects only an echoed canary, not partial obedience to an injection's other instructions.
+- Hidden-text detection depends on what the parser exposes (T2.1, ADR-0001).
+- The corpus covers only the injection styles it plants. Other hiding techniques are not tested.
+
+## Review
+
+Revisit this document when a new tool, input source or model is added, and at release (T6.4).
