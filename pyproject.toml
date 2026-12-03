@@ -15,14 +15,17 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "import-linter>=2.17",
+    "jinja2>=3.1.6",
     "mypy>=2.4.1",
     "pre-commit>=4.7.0",
     "psycopg[binary]>=3.3.9",
     "pydantic>=2.14.4",
+    "pypandoc-binary>=1.17",
     "pytest>=9.2.0",
     "pyyaml>=6.0.4",
     "ruff>=0.17.6",
     "types-pyyaml>=6.0.12.20261122",
+    "weasyprint>=70.0",
 ]
 
 [tool.ruff]

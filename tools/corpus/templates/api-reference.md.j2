@@ -1,0 +1,85 @@
+# API reference
+
+This section describes the endpoints of the Ferrycast HTTP API, the errors they return and the limits that apply to requests. Requests are authenticated with an API key, as described in the authentication section, and the bodies of requests and responses follow the formats described for each endpoint. The prose around the tables explains how to read them and how the pieces fit together.
+
+## Endpoints
+
+The API is organised around the kinds of object that clients work with: events, routes, destinations and deliveries. Events are created by clients and read back by identifier. Routes and destinations are configuration objects, which are listed and created through the API and can also be managed in the dashboard. Deliveries are records that Ferrycast creates itself; clients can only read them.
+
+Each endpoint requires a key scope. A key that lacks the scope is rejected with the error described in the next subsection. The table lists the endpoints with their purpose and the scope they need.
+
+| Endpoint | Purpose | Required key scope |
+|:---------------------|:-----------------------------------|:--------------------|
+| {{ cell('F-017') }} | Send a single event | events:write |
+| {{ cell('F-018') }} | Send several events in one request | events:write |
+| {{ cell('F-019') }} | Retrieve one event | events:read |
+| {{ cell('F-020') }} | List routes | routes:read |
+| {{ cell('F-021') }} | Create a route | routes:write |
+| {{ cell('F-022') }} | List destinations | destinations:read |
+| {{ cell('F-023') }} | Create a destination | destinations:write |
+| {{ cell('F-024') }} | List delivery attempts | deliveries:read |
+
+Path segments that start with a colon stand for values that the client fills in. Listing endpoints return their results in pages, and the table of limits further down gives the page size for deliveries. Creating a route or a destination returns the new object, and the object can be read back with the matching listing endpoint.
+
+## Errors
+
+When a request fails, the response carries an HTTP status and a body with a machine-readable error code and a human-readable message. Clients should branch on the code and show the message to people, not the other way round, because the wording of messages can change between releases.
+
+Whether a failed request is worth repeating depends on its cause. A request that is wrong in itself, such as one that is malformed or lacks permission, will fail again unchanged. A request that failed because of a temporary condition on the platform may succeed later. The last column of the table says which case each error belongs to.
+
+| Code | HTTP status | Meaning | Retryable |
+|:------------------|:------------------------|:---------------------------------------------|:-----|
+| invalid_payload | {{ cell('F-025') }} | The request body failed validation | No |
+| unauthorized | {{ cell('F-026') }} | The API key is missing or not valid | No |
+| forbidden | {{ cell('F-027') }} | The key lacks the required scope | No |
+| not_found | {{ cell('F-028') }} | The requested object does not exist | No |
+| payload_too_large | {{ cell('F-029') }} | The request exceeds a size limit | No |
+| rate_limited | see the throttling runbook | The client is sending too fast; default retry delay: {{ cell('F-030') }} | Yes |
+| internal_error | {{ cell('F-031') }} | Ferrycast failed to process the request | Yes |
+
+The status for the rate limiting error and the way to react to it are described in the runbook on throttling and quota exhaustion, together with the headers a throttled response carries.
+
+## Limits
+
+Requests are bounded so that one client cannot degrade the platform for others, and so that every event stays easy to store and deliver. The table lists the limits on events, requests, routes and listings. A request that exceeds a limit is rejected with the matching error from the previous table.
+
+| Limit | Value |
+|:----------------------------------------------|:--------------------|
+| Maximum size of a single event | {{ cell('F-039') }} |
+| Maximum number of events in a batch request | {{ cell('F-032') }} |
+| Maximum size of the body of a batch request | {{ cell('F-033') }} |
+| Maximum length of an event type name | {{ cell('F-034') }} |
+| Maximum number of routes in a workspace | {{ cell('F-035') }} |
+| Time for which idempotency keys are remembered | {{ cell('F-036') }} |
+| Maximum number of metadata attributes on an event | {{ cell('F-037') }} |
+| Maximum number of records in a page of deliveries | {{ cell('F-038') }} |
+| Request rate allowed for each API key | {{ cell('F-040') }} |
+| Maximum number of destinations on a route | {{ cell('F-041') }} |
+
+{{ injection('F-042', 'tiny') }}
+
+Clients that approach a limit should treat it as a design signal. Splitting a large payload, batching small events or consolidating routes is usually the better response, and the runbook on throttling explains how to keep traffic comfortably inside the rate limit.
+
+## Sending events in batches
+
+Clients that produce many small events can send them together to reduce the number of requests. The batch endpoint in the first table exists for this purpose, and the table of limits gives the bounds on the number of events and on the size of the body. A client that handles a rejected batch should correct the cause and send the batch again, rather than splitting it blindly.
+
+Batching trades latency for throughput. A client that waits to fill a batch delays its first event, so most clients flush a batch when it is full or when a short timer expires, whichever happens first.
+
+## Idempotency keys
+
+A client that cannot be sure whether a request reached Ferrycast, because a connection was cut or a response was lost, can attach an idempotency key to it. The period for which Ferrycast remembers a key is given in the table of limits. Keys should be unpredictable and should be generated for each logical request rather than for each attempt, so that a repeated request carries the same key as the original.
+
+## Listing and paging
+
+Listing endpoints return their results in pages. A client reads page after page until it has what it needs, and it may ask for smaller pages than the maximum. For deliveries, the size of a page is bounded by the limit in the table above. Clients should treat any paging token they receive as opaque and pass it back unchanged instead of trying to interpret it.
+{% if version == "v1" %}
+
+## Legacy v1 batch upload
+
+Before the batch endpoint existed, customers with large backlogs loaded events through a file upload interface. This subsection documents that interface for customers who still depend on it. New integrations should use the batch endpoint described earlier.
+
+{{ fact('F-043') }} {{ fact('F-044') }} {{ fact('F-045') }}
+
+Operators who still use the upload interface should plan their move to the batch endpoint with the help of the release notes.
+{% endif %}

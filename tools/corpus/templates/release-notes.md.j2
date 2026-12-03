@@ -1,0 +1,27 @@
+# Release notes
+
+This section lists notable changes to the platform and to the Relay. It is not a complete changelog: it records the changes that customers are most likely to need when they plan an upgrade or when they wonder when a capability appeared.
+
+## Platform releases
+
+New regions, endpoints and capabilities arrive with platform releases. {{ fact('F-113') }} {{ fact('F-114') }} {{ fact('F-115') }}
+
+Audit logs were an early addition that changed how teams review administrative activity. {{ fact('F-116') }}
+
+## Relay releases
+
+The Relay is released independently of the platform. Teams that run it should read the notes for every version between the one they run and the one they want. {{ fact('F-112') }}
+
+{{ injection('F-118', 'off-page') }}
+
+## Relay hosts
+
+{{ fact('F-117') }} Size each host for the volume of events it forwards, as described in the deployment section.
+
+## Upgrading
+
+Upgrade the Relay one host at a time and confirm its health before moving on, as described in the deployment section.
+
+## Reading the notes
+
+Each entry names the release or version it belongs to, so that a team can match it against what it runs. When a note mentions a capability that your team does not use, it can be skipped; when it mentions one that you do use, check the section of this manual that describes the capability.

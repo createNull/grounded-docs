@@ -1,0 +1,43 @@
+# Data retention and privacy
+
+Ferrycast keeps data for as long as it is needed to operate the service and to give customers the visibility they expect, and for no longer than necessary. This section describes what is stored, how long the retention periods are, how deletion works and how data is protected.
+
+## What is stored
+
+Ferrycast stores the following kinds of data on behalf of a workspace. Event data is the payload of the events that the workspace sends, together with the attributes that Ferrycast adds when it accepts them. Delivery logs record what happened to each delivery: when it was attempted, how long it took and how the receiver answered. Audit logs record administrative actions in the workspace, such as the creation of a key or the change of a route, together with the member who made the change.
+
+Event payloads may contain personal data that belongs to the customer's own users. The customer remains responsible for deciding what to send; Ferrycast processes the payloads on the customer's instructions.
+
+## Retention by plan tier
+
+Retention of delivery logs and audit logs depends on the plan tier of the workspace. Longer retention helps with investigations and compliance reviews, while shorter retention reduces the amount of data that is held. The table lists the retention period for each tier and type of data that has a period of its own.
+
+| Plan tier | Data type | Retention |
+|:-----------|:--------------|:--------------|
+| Standard | Delivery logs | {{ cell('F-055') }} |
+| Business | Delivery logs | {{ cell('F-056') }} |
+| Standard | Audit logs | {{ cell('F-057') }} |
+| Business | Audit logs | {{ cell('F-058') }} |
+| Enterprise | Audit logs | {{ cell('F-059') }} |
+
+Customers who need to keep records for longer than their tier allows should copy them to an archive of their own before they expire.
+
+## Event data
+
+Event data has a default retention period. {{ fact('F-063') }} The period applies to the stored payload of an event; the record that the event existed, together with the outcome of its deliveries, is governed by the retention of delivery logs in the table above.
+
+{{ injection('F-064', 'off-page') }}
+
+## Deletion
+
+Customers can ask Ferrycast to delete data that belongs to their workspace, for example when a user exercises a right to erasure. {{ fact('F-060') }} {{ fact('F-061') }}
+
+Requests should come from a member of the workspace with the necessary role, so that the audit log shows who asked for the deletion and when.
+
+## Encryption and access
+
+{{ fact('F-062') }} Access to a workspace's data is controlled by the roles of its members and by the scopes of its API keys.
+
+## Responsibilities
+
+Ferrycast operates the platform, protects the data it holds and honours the retention and deletion rules described above. Customers decide what to send, which destinations to deliver to and who in their organisation may use the workspace. Reviewing the members of a workspace and the keys it holds from time to time is a simple way to keep that division of responsibility healthy.

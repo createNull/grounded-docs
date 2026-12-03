@@ -1,0 +1,43 @@
+# Architecture
+
+This section describes how an event travels through Ferrycast, from the moment a client sends it to the moment it has been delivered, or has been given up on. Understanding the path makes the limits and the error behaviour described later much easier to follow.
+
+## The request path
+
+A client sends an event to the ingestion API. The API authenticates the caller, checks that the key carries the right scope, validates the payload against the rules for the event and, if all of that succeeds, accepts the event. {{ fact('F-008') }} After an event is accepted, matching and delivering it become the platform's job rather than the client's.
+
+Every accepted event receives an identifier that clients can use to look it up later. {{ fact('F-014') }}
+
+## Durable storage
+
+Before an event is acknowledged it is written to storage that survives the loss of a machine and of a facility. {{ fact('F-011') }} Acknowledgement therefore says something about storage, not merely about receipt.
+
+## Routes and filters
+
+Routing is driven by the routes that a workspace defines. A route names the destinations that should receive an event and may restrict itself with filter rules that look at the event type and at the attributes of the event. {{ fact('F-012') }}
+
+Each combination of a route and a destination produces deliveries of its own, and those are what the deliveries endpoint lists. {{ fact('F-016') }}
+
+## Delivery
+
+Delivery to a webhook destination is an HTTPS request made by Ferrycast to the address configured for the destination. The request carries the event as its body. {{ fact('F-007') }} A successful response ends the delivery. Any other outcome, including a response that does not arrive in time, counts as a failure.
+
+Deliveries to message queues and data warehouses follow the same life cycle, but use the protocol of the destination instead of an HTTP request. The outcome is recorded in the same way, so the history of a delivery looks alike for every destination type.
+
+## Signing
+
+Receivers should be able to tell that a request really comes from Ferrycast. {{ fact('F-013') }} The runbook on delivery failures explains how verification interacts with the age of a request, and what to check when verification rejects requests that should be valid.
+
+## Retries and the dead-letter queue
+
+Delivery failures are expected: receivers restart, networks drop packets and deployments take time. Ferrycast therefore retries failed deliveries. {{ fact('F-009') }} {{ fact('F-015') }}
+
+When the attempts are used up, the event is not discarded. It is moved to a dead-letter queue, where operators can inspect it. {{ fact('F-010') }}
+
+## Observability
+
+Each delivery attempt is recorded together with its outcome, its duration and the response that the receiver sent. The records are available through the deliveries endpoint and in the dashboard, and failures are also exposed as metrics so that operators can alert on them. The runbook on delivery failures describes the metric and how to read it.
+
+## Failure behaviour in summary
+
+When something goes wrong, the platform prefers to slow down and keep the event rather than to drop it. A throttled client is told how long to wait. A failing destination is probed so that Ferrycast notices when it answers again. An event that cannot be delivered is parked in the dead-letter queue rather than deleted. Each of these behaviours has a runbook that explains what an operator can do to help.

@@ -30,6 +30,13 @@ up:
 down:
 	docker compose down
 
-corpus eval-smoke eval-full eval-estimate:
+# DYLD_FALLBACK_LIBRARY_PATH lets WeasyPrint find Homebrew's Pango on macOS (WeasyPrint docs,
+# "First steps"); it is set for the render step only. Linux needs nothing.
+corpus:
+	uv run python -m tools.corpus.changes
+	uv run python -m tools.corpus.stats
+	DYLD_FALLBACK_LIBRARY_PATH="$(shell brew --prefix 2>/dev/null)/lib" uv run python -m tools.corpus.render
+
+eval-smoke eval-full eval-estimate:
 	@echo "$@: not implemented" >&2
 	@exit 1

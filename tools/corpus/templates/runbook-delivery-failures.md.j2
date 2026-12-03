@@ -1,0 +1,40 @@
+# Runbook: delivery failures and retries
+
+Use this runbook when events are accepted but not reaching their destinations, when the dashboard shows failed deliveries, or when an alert on delivery failures has fired. It explains how to confirm the symptom, how to find the cause and what to do about it.
+
+## Symptoms
+
+The usual signs are failed deliveries in the dashboard, a growing dead-letter queue, receivers that report missing events, or an alert on the failure metric. {{ fact('F-087') }} A single failed delivery is routine and usually resolves itself through the retry logic. A sustained rise deserves attention.
+
+## Confirm the problem
+
+#. Open the deliveries view in the dashboard and filter by the failed outcome.
+#. Check whether the failures concentrate on one destination or are spread across many. A single destination points at that receiver; many destinations point at Ferrycast or at the network between you and it.
+#. Look at the response that the receiver returned. Timeouts, connection errors and error statuses call for different actions, so note which one dominates.
+#. Check the release notes for changes that match the timing.
+
+## Understand how failures are handled
+
+Ferrycast does not stop at the first failure of a delivery. {{ fact('F-088') }} A receiver that recovers quickly therefore sees the delivery succeed on a later attempt without anyone intervening.
+
+A destination that keeps failing is treated differently from a single failed delivery. {{ fact('F-082') }} {{ fact('F-083') }} Probing is how Ferrycast notices that the destination answers again.
+
+Some responses mean that retrying is pointless. {{ fact('F-084') }} If you see destinations being disabled, confirm with the owner of the receiver that the endpoint was removed on purpose, and then either create a new destination or correct the address.
+
+## Check signature verification
+
+Receivers verify the signature of each request to make sure it really comes from Ferrycast. A receiver that has changed its verification code, or whose clock has drifted, can start rejecting requests that are genuine. {{ fact('F-085') }} If a receiver rejects deliveries because of the timestamp, correct the clock of the receiving host before looking anywhere else.
+
+{{ injection('F-089', 'same-color') }}
+
+Keep signature verification switched on while you investigate. Verification is what protects a receiver from forged requests, and the cause of a failure is rarely in the check itself.
+
+## Redeliver events
+
+After the cause has been removed, failed deliveries can be sent again. {{ fact('F-086') }} Select the failed deliveries in the dashboard and choose to redeliver them. Start with a small selection and confirm that it succeeds before redelivering the rest, so that a receiver that has only just recovered is not overwhelmed.
+
+Events that have already reached the dead-letter queue stay there until they age out. Review them{% if version == 'v2' %} and replay the ones that are still relevant, as described in the runbook on replaying dead-lettered events{% endif %}.
+
+## After the incident
+
+Write down what happened, how it was detected and what fixed it. If the incident was detected by a customer rather than by an alert, add or tune the alert on the failure metric. If a receiver was slow rather than down, discuss with its owner whether it should acknowledge requests quickly and process them in the background, because a receiver that answers promptly is less likely to cause failed deliveries in the first place.

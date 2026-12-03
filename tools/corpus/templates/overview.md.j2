@@ -1,0 +1,37 @@
+# Overview
+
+Ferrycast is a platform for ingesting and routing events. Applications send events to Ferrycast over an HTTPS API. Ferrycast validates each event, matches it against the routes that the customer has defined, and delivers it to the destinations those routes point at. The purpose is to take buffering, retrying and fan-out away from application code, so that product teams can concentrate on the events themselves rather than on the plumbing between their systems.
+
+This manual is written for the engineers who integrate with Ferrycast and for the operators who run it day to day. It is split into reference sections, which describe what the platform does and how to configure it, and runbooks, which describe what to do when something needs attention. Readers who are new to the product should read this section and the one on architecture first, and then follow the onboarding guide.
+
+## Core concepts
+
+These concepts recur throughout the document, so it is worth learning their names before reading further.
+
+#. A **workspace** is the unit in which a customer organises work. Routes, destinations and API keys all belong to a workspace, and members of a workspace share access to them.
+#. A **route** describes which events should go where. It matches events by their type and attributes and names the destinations that should receive them.
+#. A **destination** is a place that events are delivered to. {{ fact('F-001') }}
+#. A **region** is the geographic location in which a workspace is hosted. {{ fact('F-003') }}
+#. An **API key** identifies the caller of the API and carries the permissions the caller has. Keys belong to a workspace and are limited to the scopes they were given.
+
+## The HTTP API
+
+Everything a client does with Ferrycast goes through the HTTP API, whether it is sending an event, creating a route or looking up what happened to a delivery. {{ fact('F-002') }} {{ fact('F-005') }} The API reference lists the endpoints together with the errors it can return and the limits that apply to it.
+
+Events are meant to be small and self-describing. Large blobs belong in object storage, with the event carrying a reference to them. {{ fact('F-006') }}
+
+## The Relay
+
+Some customers run services in private networks that cannot reach the public internet directly. For them Ferrycast provides a self-hosted forwarding component, the Ferrycast Relay. {{ fact('F-004') }} The section on deployment explains how to install it, how it authenticates and what to do when its connection to Ferrycast is interrupted.
+
+## How this document is organised
+
+The reference sections come first. Architecture explains how an event travels through the platform. The API reference covers requests, errors and limits. Authentication describes API keys and scopes. Data retention and privacy explains what is kept, for how long and how it is protected, and the section on regions and service levels covers where workspaces live and which availability targets apply.
+
+The deployment section is for operators of the Relay. The runbooks follow it: one for failing deliveries, one for throttled requests{% if version == 'v2' %}, one for a compromised API key and one for replaying dead-lettered events{% else %} and one for a compromised API key{% endif %}. Onboarding walks a new team through its first events, the release notes list notable changes, the FAQ answers questions that come up often, and the glossary defines the terms used in this manual.
+
+## Conventions
+
+Identifiers such as endpoint paths, header names, error codes and metric names are set in the same way wherever they appear, so they can be copied from the page as they are. When a section refers to another section, it uses that section's title.
+
+Every section can be read on its own. The runbooks in particular are written to be followed under pressure: they state the symptom first, then how to confirm it, and then what to do.

@@ -1,0 +1,34 @@
+# Regions and SLOs
+
+A region is a geographic location in which Ferrycast hosts workspaces. Choosing a region decides where event data is stored and processed, which matters to teams that have data residency requirements and also to teams that simply want their events handled close to their own services. This section lists the regions and the availability targets that apply to them.
+
+## Choosing a region
+
+{{ fact('F-071') }} Teams should therefore decide on a region before they build integrations, and should create separate workspaces when they need to keep the data of different business units in different places.
+
+Consider these questions when choosing. Where do the producers of events run, because proximity reduces latency? Where do the receivers run, because deliveries have to reach them? And do any rules apply to the data in the events, such as a requirement to keep it within a particular jurisdiction?
+
+## Regions and availability targets
+
+Each region has a monthly availability target, expressed as a service level objective, or SLO. An SLO is a target that the operators of the platform aim to meet; it describes the share of time in which the API is available to customers. The table lists the regions with their locations and the targets that apply.
+
+| Region code | Location | Plan tiers | Monthly availability SLO |
+|:----------------|:--------------------------|:--------------------------|:----------|
+| eu-central | {{ cell('F-065') }} | Business and Enterprise | {{ cell('F-068') }} |
+| us-east | {{ cell('F-066') }} | Business and Enterprise | {{ cell('F-069') }} |
+| ap-southeast | {{ cell('F-067') }} | Business and Enterprise | {{ cell('F-070') }} |
+| — | — | Standard | {{ cell('F-072') }} |
+
+The first rows of the table apply to individual regions. The last row gives the target for the Standard tier.
+
+## Reading an SLO
+
+An availability SLO is about the API as a whole. It does not promise that every individual request succeeds, and it does not describe the behaviour of the receivers that events are delivered to. An availability SLO concerns Ferrycast itself and not the receivers; when a receiver is down, deliveries to it fail and the retry logic described in the architecture section takes over.
+
+Clients should still be written for the real world. Network failures, restarts and brief periods of elevated errors happen on any platform, and a client that retries sensibly will ride through most of them without anyone noticing. The runbooks describe how to do this for deliveries, for throttling and for keys.
+
+## Planning for resilience
+
+Teams that need more resilience than a single region offers can create workspaces in different regions and send events to each. Doing so means keeping the configuration of those workspaces in step, so it is worth automating, for example by managing routes and destinations through the API from a version-controlled description rather than by hand.
+
+Whatever the approach, test the failure case before it happens. Send events while a destination is unavailable, rotate a key during a quiet period and watch what the dashboard shows. The most useful incident is the one that was rehearsed.
