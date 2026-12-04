@@ -64,3 +64,17 @@ If a `[haiku]` task hits an unspecified decision, the subagent stops; the main s
 - Prompts live in `src/grounded_docs/agent/prompts/` as versioned files (`system.v1.md`, `system.v2.md`, …). The prompt version is recorded in every `Answer`, trace and eval record.
 - Eval output follows `schemas/eval-results-v1.schema.json`.
 - Decisions with trade-offs get an ADR in `docs/adr/`.
+
+## Agent skills
+
+### Issue tracker
+
+Tasks in the local, gitignored `PLAN.md`; GitHub Issues are unused. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default roles, written as a `Status:` sub-bullet on a `PLAN.md` task. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
