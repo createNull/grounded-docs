@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 BLOCK_SEPARATOR = "\n\n"
 
 Strategy = Literal["fixed", "section"]
+SearchMode = Literal["vector", "keyword", "hybrid"]
 
 
 class _Strict(BaseModel):
@@ -67,3 +68,11 @@ class Chunk(_Strict):
         if self.page_end < self.page_start:
             raise ValueError(f"page_end {self.page_end} is before page_start {self.page_start}")
         return self
+
+
+class ScoredChunk(_Strict):
+    """A search result. A higher score is better, but its scale depends on the search mode, so
+    scores of two modes cannot be compared."""
+
+    chunk: Chunk
+    score: float
