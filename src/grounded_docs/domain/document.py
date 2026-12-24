@@ -11,6 +11,12 @@ Strategy = Literal["fixed", "section"]
 SearchMode = Literal["vector", "keyword", "hybrid"]
 
 
+def heading_prefix(heading_path: tuple[str, ...], strategy: Strategy) -> str:
+    """What a chunk's text starts with and its `Section.text` does not: the `section` strategy
+    puts the heading path there, so that a search finds its words."""
+    return " > ".join(heading_path) + BLOCK_SEPARATOR if strategy == "section" else ""
+
+
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True, str_min_length=1)
 
@@ -62,6 +68,11 @@ class Chunk(_Strict):
     strategy: Strategy
     text: str
     hidden_suspect: bool
+
+    @property
+    def section_text(self) -> str:
+        """The text as it stands in `Section.text`, so that a quote of it can be checked."""
+        return self.text.removeprefix(heading_prefix(self.heading_path, self.strategy))
 
     @model_validator(mode="after")
     def _pages_are_in_order(self) -> Self:

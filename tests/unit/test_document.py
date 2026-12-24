@@ -3,7 +3,14 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from grounded_docs.domain.document import Block, Chunk, Document, Section
+from grounded_docs.domain.document import (
+    Block,
+    Chunk,
+    Document,
+    Section,
+    Strategy,
+    heading_prefix,
+)
 
 
 def block(text: str, *, hidden: bool = False, page: int = 1) -> Block:
@@ -66,3 +73,14 @@ def test_chunk_on_one_page_is_accepted() -> None:
 def test_invalid_chunk_is_rejected(changes: dict[str, Any], message: str) -> None:
     with pytest.raises(ValidationError, match=message):
         chunk(**changes)
+
+
+@pytest.mark.parametrize(
+    ("strategy", "prefix"), [("fixed", ""), ("section", "A > B\n\n")], ids=["fixed", "section"]
+)
+def test_section_text_of_a_chunk_is_without_the_heading_prefix(
+    strategy: Strategy, prefix: str
+) -> None:
+    assert heading_prefix(("A", "B"), strategy) == prefix
+    built = chunk(heading_path=("A", "B"), strategy=strategy, text=prefix + "one")
+    assert built.section_text == "one"
