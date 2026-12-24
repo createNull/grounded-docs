@@ -1,4 +1,4 @@
-.PHONY: setup lint fmt type test test-int arch corpus eval-smoke eval-full eval-estimate up down
+.PHONY: setup lint fmt type test test-int arch corpus eval-smoke eval-full eval-estimate up down migrate
 
 setup:
 	uv sync
@@ -29,6 +29,9 @@ up:
 
 down:
 	docker compose down
+
+migrate:
+	uv run alembic upgrade head
 
 # DYLD_FALLBACK_LIBRARY_PATH lets WeasyPrint find Homebrew's Pango on macOS (WeasyPrint docs,
 # "First steps"); it is set for the render step only. Linux needs nothing.

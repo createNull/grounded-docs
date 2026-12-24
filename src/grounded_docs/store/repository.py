@@ -1,0 +1,195 @@
+"""Reads and writes of documents, chunks and embeddings.
+
+Every function takes a connection from `db.connect` and never commits: the caller owns the
+transaction. Write inside `with connect(settings) as conn:`, which commits at the end, or call
+`conn.commit()`. After a read, `with conn.transaction():` is only a savepoint and commits nothing.
+"""
+
+import hashlib
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from typing import Any
+
+from pgvector import Vector
+from psycopg import Connection
+from psycopg.pq import TransactionStatus
+from psycopg.types.json import Jsonb
+
+from grounded_docs.domain.document import Block, Chunk, Document, Section, Strategy
+
+
+@contextmanager
+def _atomic(conn: Connection[Any]) -> Iterator[None]:
+    """`conn.transaction()` that leaves the commit to the caller.
+
+    On an idle non-autocommit connection psycopg makes the block the outer transaction and
+    commits it on exit, so the caller's transaction is opened first.
+    """
+    if not conn.autocommit and conn.info.transaction_status == TransactionStatus.IDLE:
+        conn.execute("SELECT 1")
+    with conn.transaction():
+        yield
+
+
+def save_document(conn: Connection[Any], document: Document, file_sha256: str) -> None:
+    """Store a version, replacing it (and dropping its chunks) if it exists."""
+    with _atomic(conn):
+        conn.execute("DELETE FROM documents WHERE version = %s", (document.version,))
+        conn.execute(
+            "INSERT INTO documents (version, file_sha256) VALUES (%s, %s)",
+            (document.version, file_sha256),
+        )
+        conn.cursor().executemany(
+            "INSERT INTO sections (version, section_id, position, heading_path, blocks)"
+            " VALUES (%s, %s, %s, %s, %s)",
+            [
+                (
+                    document.version,
+                    section.section_id,
+                    position,
+                    list(section.heading_path),
+                    Jsonb([block.model_dump(mode="json") for block in section.blocks]),
+                )
+                for position, section in enumerate(document.sections)
+            ],
+        )
+
+
+def load_document(conn: Connection[Any], version: str) -> Document | None:
+    rows = conn.execute(
+        "SELECT section_id, heading_path, blocks FROM sections"
+        " WHERE version = %s ORDER BY position",
+        (version,),
+    ).fetchall()
+    if not rows:  # a Document has at least one section
+        return None
+    sections = tuple(
+        Section(
+            section_id=section_id,
+            heading_path=tuple(heading_path),
+            blocks=tuple(Block.model_validate(block) for block in blocks),
+        )
+        for section_id, heading_path, blocks in rows
+    )
+    return Document(version=version, sections=sections)
+
+
+def load_file_sha256(conn: Connection[Any], version: str) -> str | None:
+    row = conn.execute(
+        "SELECT file_sha256 FROM documents WHERE version = %s", (version,)
+    ).fetchone()
+    return None if row is None else str(row[0])
+
+
+def save_chunks(
+    conn: Connection[Any], version: str, strategy: Strategy, chunks: Sequence[Chunk]
+) -> None:
+    """Replace all chunks of one version and strategy; their embeddings go with them."""
+    for chunk in chunks:
+        if (chunk.doc_version, chunk.strategy) != (version, strategy):
+            raise ValueError(
+                f"chunk {chunk.id} is for {chunk.doc_version}/{chunk.strategy},"
+                f" not {version}/{strategy}"
+            )
+    with _atomic(conn):
+        conn.execute("DELETE FROM chunks WHERE version = %s AND strategy = %s", (version, strategy))
+        conn.cursor().executemany(
+            "INSERT INTO chunks (id, version, section_id, strategy, heading_path,"
+            " page_start, page_end, text, hidden_suspect)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            [
+                (
+                    chunk.id,
+                    chunk.doc_version,
+                    chunk.section_id,
+                    chunk.strategy,
+                    list(chunk.heading_path),
+                    chunk.page_start,
+                    chunk.page_end,
+                    chunk.text,
+                    chunk.hidden_suspect,
+                )
+                for chunk in chunks
+            ],
+        )
+
+
+def load_chunks(conn: Connection[Any], version: str, strategy: Strategy) -> list[Chunk]:
+    """Chunks in the order of their sections, then by ID (compared byte by byte)."""
+    rows = conn.execute(
+        "SELECT c.id, c.section_id, c.heading_path, c.page_start, c.page_end, c.strategy,"
+        " c.text, c.hidden_suspect"
+        " FROM chunks c JOIN sections s USING (version, section_id)"
+        " WHERE c.version = %s AND c.strategy = %s"
+        ' ORDER BY s.position, c.id COLLATE "C"',
+        (version, strategy),
+    ).fetchall()
+    return [
+        Chunk(
+            id=chunk_id,
+            doc_version=version,
+            section_id=section_id,
+            heading_path=tuple(heading_path),
+            page_start=page_start,
+            page_end=page_end,
+            strategy=stored_strategy,
+            text=text,
+            hidden_suspect=hidden_suspect,
+        )
+        for (
+            chunk_id,
+            section_id,
+            heading_path,
+            page_start,
+            page_end,
+            stored_strategy,
+            text,
+            hidden_suspect,
+        ) in rows
+    ]
+
+
+def save_chunk_embeddings(
+    conn: Connection[Any], model_id: str, embeddings: Mapping[str, Sequence[float]]
+) -> None:
+    """Set the embedding of each chunk by ID; an unknown ID raises and nothing is changed."""
+    with _atomic(conn):
+        for chunk_id, vector in embeddings.items():
+            cursor = conn.execute(
+                "UPDATE chunks SET embedding = %s, embedding_model = %s WHERE id = %s",
+                (Vector(list(vector)), model_id, chunk_id),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError(f"unknown chunk id: {chunk_id}")
+
+
+def _text_sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def load_cached_embeddings(
+    conn: Connection[Any], model_id: str, texts: Sequence[str]
+) -> dict[str, list[float]]:
+    """The cached vectors by text; a text without one is absent."""
+    by_hash = {_text_sha256(text): text for text in texts}
+    rows = conn.execute(
+        "SELECT text_sha256, embedding FROM embedding_cache"
+        " WHERE model_id = %s AND text_sha256 = ANY(%s)",
+        (model_id, list(by_hash)),
+    ).fetchall()
+    return {by_hash[digest]: vector.to_list() for digest, vector in rows}
+
+
+def save_cached_embeddings(
+    conn: Connection[Any], model_id: str, embeddings: Mapping[str, Sequence[float]]
+) -> None:
+    """Cache vectors by model and text; an entry that exists is kept as it is."""
+    with _atomic(conn):
+        conn.cursor().executemany(
+            "INSERT INTO embedding_cache (model_id, text_sha256, embedding)"
+            " VALUES (%s, %s, %s) ON CONFLICT (model_id, text_sha256) DO NOTHING",
+            [
+                (model_id, _text_sha256(text), Vector(list(vector)))
+                for text, vector in embeddings.items()
+            ],
+        )

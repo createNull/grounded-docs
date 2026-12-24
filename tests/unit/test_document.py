@@ -1,7 +1,9 @@
+from typing import Any
+
 import pytest
 from pydantic import ValidationError
 
-from grounded_docs.domain.document import Block, Document, Section
+from grounded_docs.domain.document import Block, Chunk, Document, Section
 
 
 def block(text: str, *, hidden: bool = False, page: int = 1) -> Block:
@@ -30,3 +32,37 @@ def test_page_zero_is_rejected() -> None:
 def test_empty_text_is_rejected() -> None:
     with pytest.raises(ValidationError, match="text"):
         block("")
+
+
+def chunk(**changes: Any) -> Chunk:
+    fields: dict[str, Any] = {
+        "id": "a-1",
+        "doc_version": "v1",
+        "section_id": "a",
+        "heading_path": ("A",),
+        "page_start": 2,
+        "page_end": 2,
+        "strategy": "fixed",
+        "text": "one",
+        "hidden_suspect": False,
+    }
+    return Chunk(**(fields | changes))
+
+
+def test_chunk_on_one_page_is_accepted() -> None:
+    assert chunk().page_end == 2
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"page_end": 1}, "page_end 1 is before page_start 2"),
+        ({"page_start": 0}, "page_start"),
+        ({"strategy": "other"}, "strategy"),
+        ({"heading_path": ()}, "heading_path"),
+        ({"text": ""}, "text"),
+    ],
+)
+def test_invalid_chunk_is_rejected(changes: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValidationError, match=message):
+        chunk(**changes)
