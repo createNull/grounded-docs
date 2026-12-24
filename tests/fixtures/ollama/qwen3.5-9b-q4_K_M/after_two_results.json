@@ -1,0 +1,148 @@
+{
+  "model": "qwen3.5:9b-q4_K_M",
+  "context_tokens": 8192,
+  "request": {
+    "messages": [
+      {
+        "role": "user",
+        "content": "When is the coffee machine descaled, and when is the fridge cleaned?",
+        "tool_calls": [],
+        "tool_name": null
+      },
+      {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [
+          {
+            "name": "look_up_schedule",
+            "arguments": {
+              "item": "coffee machine"
+            }
+          },
+          {
+            "name": "look_up_schedule",
+            "arguments": {
+              "item": "fridge"
+            }
+          }
+        ],
+        "tool_name": null
+      },
+      {
+        "role": "tool",
+        "content": "The coffee machine is descaled on Friday.",
+        "tool_calls": [],
+        "tool_name": "look_up_schedule"
+      },
+      {
+        "role": "tool",
+        "content": "The fridge is cleaned on Monday.",
+        "tool_calls": [],
+        "tool_name": "look_up_schedule"
+      }
+    ],
+    "max_tokens": 300,
+    "tools": [],
+    "output_schema": {
+      "type": "object",
+      "properties": {
+        "coffee_machine": {
+          "type": "string"
+        },
+        "fridge": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "coffee_machine",
+        "fridge"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "body": {
+    "model": "qwen3.5:9b-q4_K_M",
+    "messages": [
+      {
+        "role": "user",
+        "content": "When is the coffee machine descaled, and when is the fridge cleaned?"
+      },
+      {
+        "role": "assistant",
+        "content": "",
+        "tool_calls": [
+          {
+            "function": {
+              "name": "look_up_schedule",
+              "arguments": {
+                "item": "coffee machine"
+              }
+            }
+          },
+          {
+            "function": {
+              "name": "look_up_schedule",
+              "arguments": {
+                "item": "fridge"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "content": "The coffee machine is descaled on Friday.",
+        "tool_name": "look_up_schedule"
+      },
+      {
+        "role": "tool",
+        "content": "The fridge is cleaned on Monday.",
+        "tool_name": "look_up_schedule"
+      }
+    ],
+    "stream": false,
+    "think": false,
+    "truncate": false,
+    "options": {
+      "temperature": 0,
+      "seed": 1,
+      "presence_penalty": 0,
+      "num_ctx": 8192,
+      "num_predict": 300
+    },
+    "format": {
+      "type": "object",
+      "properties": {
+        "coffee_machine": {
+          "type": "string"
+        },
+        "fridge": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "coffee_machine",
+        "fridge"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "status": 200,
+  "response": {
+    "model": "qwen3.5:9b-q4_K_M",
+    "created_at": "2026-12-24T21:02:17.977618Z",
+    "message": {
+      "role": "assistant",
+      "content": "{\n  \"coffee_machine\": \"descaling is done on Friday\",\n  \"fridge\": \"cleaning is done on Monday\"\n}"
+    },
+    "done": true,
+    "done_reason": "stop",
+    "total_duration": 1760981709,
+    "load_duration": 836625,
+    "prompt_eval_count": 117,
+    "prompt_eval_cached_count": 0,
+    "prompt_eval_duration": 450885000,
+    "eval_count": 32,
+    "eval_duration": 1301950000
+  }
+}

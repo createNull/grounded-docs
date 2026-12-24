@@ -104,13 +104,13 @@
   "status": 200,
   "response": {
     "model": "ministral-3:14b-instruct-2512-q4_K_M",
-    "created_at": "2026-12-24T19:49:04.411176Z",
+    "created_at": "2026-12-24T21:02:42.779311Z",
     "message": {
       "role": "assistant",
       "content": "",
       "tool_calls": [
         {
-          "id": "call_o9b0so5f",
+          "id": "call_mdsmf3e4",
           "function": {
             "index": 0,
             "name": "look_up_schedule",
@@ -123,12 +123,12 @@
     },
     "done": true,
     "done_reason": "stop",
-    "total_duration": 1605600833,
-    "load_duration": 668916,
+    "total_duration": 1611067500,
+    "load_duration": 672500,
     "prompt_eval_count": 109,
     "prompt_eval_cached_count": 2,
-    "prompt_eval_duration": 632777000,
+    "prompt_eval_duration": 633264000,
     "eval_count": 17,
-    "eval_duration": 969966000
+    "eval_duration": 974776000
   }
 }
