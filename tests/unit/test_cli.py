@@ -33,3 +33,9 @@ def test_ingest_is_a_subcommand() -> None:
     assert code == 0
     assert "COMMAND [ARGS]" in output
     assert "ingest" in output
+
+
+def test_index_needs_a_version() -> None:
+    code, output = run("index")
+    assert code == 2
+    assert "Missing option '--version'" in output

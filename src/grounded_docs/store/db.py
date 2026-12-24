@@ -7,6 +7,9 @@ from pgvector.psycopg import register_vector
 
 from grounded_docs.config import DatabaseSettings
 
+# For modules that pass a connection on: only `store` may import the driver.
+Conn = psycopg.Connection[Any]
+
 
 def open_connection(
     settings: DatabaseSettings, *, autocommit: bool = False

@@ -55,6 +55,11 @@ def save_document(conn: Connection[Any], document: Document, file_sha256: str) -
         )
 
 
+def lock_document(conn: Connection[Any], version: str) -> None:
+    """Make other writers of a stored version wait until the caller's transaction ends."""
+    conn.execute("SELECT 1 FROM documents WHERE version = %s FOR UPDATE", (version,))
+
+
 def load_document(conn: Connection[Any], version: str) -> Document | None:
     rows = conn.execute(
         "SELECT section_id, heading_path, blocks FROM sections"
