@@ -3,15 +3,17 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from grounded_docs.config import DatabaseSettings
+from grounded_docs.config import DatabaseSettings, RetrievalSettings
 
 
 @pytest.fixture(autouse=True)
 def clean_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """No POSTGRES_* variables and no real `.env`."""
+    """No POSTGRES_* or GDOCS_* variables and no real `.env`."""
     monkeypatch.chdir(tmp_path)
     for name in ("USER", "PASSWORD", "DB", "HOST", "PORT"):
         monkeypatch.delenv(f"POSTGRES_{name}", raising=False)
+    for name in ("CHUNKER", "RETRIEVAL"):
+        monkeypatch.delenv(f"GDOCS_{name}", raising=False)
 
 
 def write_env(*lines: str) -> None:
@@ -52,3 +54,22 @@ def test_error_does_not_show_the_password() -> None:
         DatabaseSettings()
     assert "db" in str(caught.value)
     assert "fake-secret" not in str(caught.value)
+
+
+def test_retrieval_defaults_also_for_blank_values() -> None:
+    assert RetrievalSettings().model_dump() == {"chunker": "fixed", "retrieval": "hybrid"}
+    write_env("GDOCS_CHUNKER=", "GDOCS_RETRIEVAL=", "POSTGRES_USER=u")
+    assert RetrievalSettings().model_dump() == {"chunker": "fixed", "retrieval": "hybrid"}
+
+
+def test_retrieval_is_switched_by_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    write_env("GDOCS_CHUNKER=section", "GDOCS_RETRIEVAL=vector")
+    monkeypatch.setenv("GDOCS_RETRIEVAL", "keyword")
+    assert RetrievalSettings().model_dump() == {"chunker": "section", "retrieval": "keyword"}
+
+
+@pytest.mark.parametrize("name", ["GDOCS_CHUNKER", "GDOCS_RETRIEVAL"])
+def test_an_unknown_retrieval_value_is_an_error(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    monkeypatch.setenv(name, "other")
+    with pytest.raises(ValidationError):
+        RetrievalSettings()
