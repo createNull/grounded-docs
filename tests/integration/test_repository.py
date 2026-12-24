@@ -77,6 +77,19 @@ def test_unknown_version_loads_nothing(conn: Conn) -> None:
     assert repo.load_chunks(conn, "v9", "fixed") == []
 
 
+def test_load_section(saved: Conn) -> None:
+    assert repo.load_section(saved, "v1", "alpha") == section("alpha")
+    assert repo.load_section(saved, "v1", "missing") is None
+    assert repo.load_section(saved, "v9", "alpha") is None
+
+
+def test_load_versions_in_byte_order(conn: Conn) -> None:
+    assert repo.load_versions(conn) == []
+    for version in ("v2", "v10", "v1"):
+        repo.save_document(conn, document(version, "alpha"), "hash")
+    assert repo.load_versions(conn) == ["v1", "v10", "v2"]
+
+
 def test_replacing_a_version_drops_its_old_rows_only(saved: Conn) -> None:
     other = document("v2", "alpha")
     repo.save_document(saved, other, "hash-2")

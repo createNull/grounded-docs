@@ -81,15 +81,31 @@ def load_document(conn: Connection[Any], version: str) -> Document | None:
     ).fetchall()
     if not rows:  # a Document has at least one section
         return None
-    sections = tuple(
-        Section(
-            section_id=section_id,
-            heading_path=tuple(heading_path),
-            blocks=tuple(Block.model_validate(block) for block in blocks),
-        )
-        for section_id, heading_path, blocks in rows
+    return Document(version=version, sections=tuple(_section(row) for row in rows))
+
+
+def _section(row: Sequence[Any]) -> Section:
+    section_id, heading_path, blocks = row
+    return Section(
+        section_id=section_id,
+        heading_path=tuple(heading_path),
+        blocks=tuple(Block.model_validate(block) for block in blocks),
     )
-    return Document(version=version, sections=sections)
+
+
+def load_section(conn: Connection[Any], version: str, section_id: str) -> Section | None:
+    row = conn.execute(
+        "SELECT section_id, heading_path, blocks FROM sections"
+        " WHERE version = %s AND section_id = %s",
+        (version, section_id),
+    ).fetchone()
+    return None if row is None else _section(row)
+
+
+def load_versions(conn: Connection[Any]) -> list[str]:
+    """The stored versions, compared byte by byte: "v10" comes before "v2"."""
+    rows = conn.execute('SELECT version FROM documents ORDER BY version COLLATE "C"').fetchall()
+    return [str(row[0]) for row in rows]
 
 
 def load_file_sha256(conn: Connection[Any], version: str) -> str | None:

@@ -1,5 +1,6 @@
 """Models served by the local Ollama. The client reads the host from OLLAMA_HOST."""
 
+import re
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from itertools import batched
@@ -7,6 +8,7 @@ from time import sleep
 
 import httpx
 from ollama import ChatResponse, Client, ResponseError
+from pydantic import JsonValue
 
 from grounded_docs.domain.usage import Usage
 from grounded_docs.llm.base import (
@@ -23,6 +25,13 @@ CONTEXT_TOKENS = 8192  # the size that the models were measured with (ADR-0004)
 TIMEOUT = httpx.Timeout(300.0, connect=5.0)
 RETRY_PAUSES = (0.5, 1.0)  # seconds, so 3 attempts in total
 NOT_REACHABLE = "Ollama is not reachable; start the Ollama app or run `ollama serve`"
+# Ollama pastes a message into the chat template, and the tokenizer then reads such text as the
+# model's own control tokens: a document could end its message and write one of the system. The
+# live tests check this pattern against the vocabulary of our models.
+_CONTROL_TOKEN = re.compile(
+    r"<(?=\||/?(?:s|unk|pad|think|tool_call|tool_response|tts_\w+|SPECIAL_\d+)>)"  # <|im_end|>
+    r"|\[(?=/?[A-Z][A-Z_]*\])"  # [INST]
+)
 
 
 def _ignore_tokens(tokens: int) -> None:
@@ -59,10 +68,27 @@ class _RawClient(Client):
         return response
 
 
+def _as_text(value: JsonValue) -> JsonValue:
+    """The same with a zero-width space in all that looks like a control token, which keeps it
+    text. `visible_text` takes the space out again, so a quote can still be checked."""
+    match value:
+        case str():
+            return _CONTROL_TOKEN.sub("\\g<0>\u200b", value)
+        case list():
+            return [_as_text(item) for item in value]
+        case dict():
+            return {str(_as_text(key)): _as_text(item) for key, item in value.items()}
+        case _:
+            return value
+
+
 def _message_body(message: Message) -> dict[str, object]:
-    body: dict[str, object] = {"role": message.role, "content": message.content}
+    body: dict[str, object] = {"role": message.role, "content": _as_text(message.content)}
     if message.tool_calls:
-        body["tool_calls"] = [{"function": call.model_dump()} for call in message.tool_calls]
+        body["tool_calls"] = [
+            {"function": {"name": call.name, "arguments": _as_text(call.arguments)}}
+            for call in message.tool_calls
+        ]
     if message.tool_name is not None:
         body["tool_name"] = message.tool_name
     return body

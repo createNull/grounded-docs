@@ -18,6 +18,7 @@ from grounded_docs.domain.document import (
     Document,
     Section,
     Strategy,
+    heading_prefix,
 )
 
 FIXED_SIZE = 100
@@ -116,8 +117,7 @@ def _next_start(pieces: Sequence[_Piece], start: int, end: int, size: int, overl
 def _section_chunks(
     section: Section, version: str, strategy: Strategy, split: _Splitter, size: int, overlap: int
 ) -> list[Chunk]:
-    heading = " > ".join(section.heading_path) + BLOCK_SEPARATOR
-    prefix = heading if strategy == "section" else ""
+    prefix = heading_prefix(section.heading_path, strategy)
     chunks: list[Chunk] = []
     for hidden, blocks in groupby(section.blocks, key=lambda block: block.hidden_suspect):
         text, pieces = _group(list(blocks), split)
