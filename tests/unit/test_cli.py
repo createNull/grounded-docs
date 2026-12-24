@@ -4,7 +4,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from grounded_docs.cli import app
+from grounded_docs.cli import _shown, app
+from grounded_docs.domain.document import Chunk, ScoredChunk
 
 
 def run(*args: str) -> tuple[int, str]:
@@ -39,3 +40,61 @@ def test_index_needs_a_version() -> None:
     code, output = run("index")
     assert code == 2
     assert "Missing option '--version'" in output
+
+
+def test_search_needs_a_version() -> None:
+    code, output = run("search", "query")
+    assert code == 2
+    assert "Missing option '--version'" in output
+
+
+@pytest.mark.parametrize(
+    ("option", "value"), [("--mode", "other"), ("--chunker", "other"), ("--k", "0")]
+)
+def test_bad_search_options_are_usage_errors(option: str, value: str) -> None:
+    code, output = run("search", "query", "--version", "v1", option, value)
+    assert code == 2
+    assert option in output
+
+
+def _result(
+    text: str,
+    *,
+    page_start: int = 12,
+    page_end: int = 12,
+    hidden_suspect: bool = False,
+    score: float = 0.0325,
+) -> ScoredChunk:
+    chunk = Chunk(
+        id="chunk-1",
+        doc_version="v1",
+        section_id="intro/scope",
+        heading_path=("Intro", "Scope"),
+        page_start=page_start,
+        page_end=page_end,
+        strategy="fixed",
+        text=text,
+        hidden_suspect=hidden_suspect,
+    )
+    return ScoredChunk(chunk=chunk, score=score)
+
+
+def test_shown_one_page_with_two_text_lines() -> None:
+    result = _result("First line\nsecond line")
+    assert _shown(1, result) == (
+        "1. intro/scope, page 12, score 0.0325\n   First line\n   second line"
+    )
+
+
+def test_shown_two_pages_with_the_flag() -> None:
+    result = _result("Text", page_start=13, page_end=14, hidden_suspect=True, score=0.032)
+    assert _shown(2, result) == (
+        "2. intro/scope, pages 13-14, score 0.0320, hidden_suspect\n   Text"
+    )
+
+
+def test_shown_replaces_control_characters_but_keeps_tab_and_newline() -> None:
+    controls = [chr(n) for n in (*range(0x20), *range(0x7F, 0xA0)) if chr(n) not in "\t\n"]
+    for control in controls:
+        shown = _shown(1, _result(f"a{control}[31mb\tc\nd"))
+        assert shown.split("\n", 1)[1] == "   a\ufffd[31mb\tc\n   d", repr(control)
