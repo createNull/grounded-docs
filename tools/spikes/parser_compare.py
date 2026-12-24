@@ -399,7 +399,7 @@ def _plumber_headings(lines: dict[int, list[dict[str, Any]]], body: float) -> li
 
 def parse_pdfplumber(path: Path, *, tuned: bool = False) -> Extraction:
     """`tuned` adds the rules ingest would need: table rows, column split, hyphen join."""
-    import pdfplumber  # type: ignore[import-not-found]
+    import pdfplumber
 
     pages, tables, words = [], [], []
     lines: dict[int, list[dict[str, Any]]] = {}

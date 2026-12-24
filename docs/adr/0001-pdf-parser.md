@@ -91,6 +91,32 @@ Limits:
 - `DocumentSource` (T2.2) hides the parser, so a later change stays inside `ingest`. Measure Docling
   again if we ingest PDFs whose layout breaks these rules.
 
+### Update from T2.2 (2026-12-24)
+
+The ingest module follows the rules above, with these changes:
+
+- **Paragraphs:** a block starts where the distance to the line above is larger than the usual line
+  distance of the document. A list item is a block. `tests/unit/test_ingest_pdf.py` compares every
+  block with the Markdown, for v1 and v2. It includes the numbered list items, which the spike's
+  "paragraphs unbroken" row leaves out.
+- **Hidden text** gets lines and blocks of its own. It has no influence on headings, columns, visible
+  paragraphs or the reference sizes. A table is the exception: hidden text in a cell flags the table.
+  Text under 3 points is always flagged, so much tiny text cannot make itself look normal.
+- **Tables:** only the cells are taken out of the page text, not the bounding box.
+- **Line joins:** a line that ends with a slash also joins without a space, for URLs.
+- **More than two heading sizes** after the first heading stop ingest with an error. A PDF with only a
+  few headings can cause this too, because its cover title then counts as a frequent size.
+
+More limits, found with small test PDFs. None occurs in the corpus:
+
+- Text or a table below two columns on the same page mixes the columns. A short last line directly
+  above two columns is split from its paragraph.
+- A superscript can become a block of its own, outside its sentence.
+- Running headers, and footers that hold more than a page number, stay in the text.
+- White text on a dark table header flags the whole table. Transparent, clipped and light gray text is
+  not flagged.
+- A line broken after a dash without spaces gains a space.
+
 ## Evidence
 
 Output of `tools/spikes/parser_compare.py` on `data/corpus/build/docs-v1.pdf`, pasted, not typed:
