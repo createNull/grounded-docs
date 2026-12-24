@@ -8,11 +8,12 @@ import psycopg
 import pytest
 from typer.testing import CliRunner
 
-from grounded_docs.cli import app
+from grounded_docs.cli import _shown, app
 from grounded_docs.config import DatabaseSettings
-from grounded_docs.domain.document import Chunk
+from grounded_docs.domain.document import Chunk, SearchMode, Strategy
 from grounded_docs.ingest.pdf import PdfSource
-from grounded_docs.retrieval.embedder import MODEL_ID
+from grounded_docs.retrieval.embedder import MODEL_ID, QUERY_PREFIX
+from grounded_docs.retrieval.search import search
 from grounded_docs.store import repository as repo
 from grounded_docs.store.db import connect
 from tests.fakes import FakeEmbedder
@@ -29,6 +30,12 @@ Conn = psycopg.Connection[Any]
 
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def unboxed(output: str) -> str:
+    """The message of a usage error: boxed and wrapped, so joined back to one line."""
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", output)  # colors, forced in CI
+    return " ".join(plain.replace("\u2502", " ").split())
 
 
 @pytest.fixture
@@ -146,7 +153,7 @@ def fake_model(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Replaces the Ollama adapter; returns the model IDs that the command asked for."""
     asked: list[str] = []
 
-    def make(model_id: str, on_tokens: Callable[[int], None]) -> FakeEmbedder:
+    def make(model_id: str, on_tokens: Callable[[int], None] | None = None) -> FakeEmbedder:
         asked.append(model_id)
         return FakeEmbedder(FAKE_MODEL, on_tokens)
 
@@ -180,9 +187,110 @@ def test_index_saves_chunks_and_a_second_run_embeds_nothing(
 def test_index_of_an_unknown_version_is_a_usage_error(cli_db: None, fake_model: list[str]) -> None:
     result = runner.invoke(app, ["index", "--version", "v9"])
 
-    output = re.sub(r"\x1b\[[0-9;]*m", "", result.output)  # colors, forced in CI
-    words = " ".join(output.replace("\u2502", " ").split())  # the message is boxed and wrapped
+    words = unboxed(result.output)
     assert result.exit_code == 2
     assert "v9 is not stored" in words
     assert "gdocs ingest" in words
+    assert "Traceback" not in words
+
+
+QUERY = "data"  # a word of many sections
+
+
+@pytest.fixture
+def indexed(cli_db: None, fake_model: list[str]) -> None:
+    ingested = runner.invoke(app, ["ingest", str(CORPUS / "docs-v1.pdf"), "--version", VERSION])
+    assert ingested.exit_code == 0, ingested.output
+    result = runner.invoke(app, ["index", "--version", VERSION])
+    assert result.exit_code == 0, result.output
+
+
+@pytest.mark.parametrize(
+    ("args", "mode", "strategy", "k"),
+    [
+        pytest.param([], "keyword", "section", 5, id="defaults-from-settings"),
+        pytest.param(
+            ["--mode", "vector", "--chunker", "fixed", "--k", "2"],
+            "vector",
+            "fixed",
+            2,
+            id="options-win",
+        ),
+        pytest.param(
+            ["--mode", "hybrid", "--chunker", "section"], "hybrid", "section", 5, id="hybrid"
+        ),
+    ],
+)
+def test_search_prints_what_the_search_function_returns(
+    indexed: None,
+    fake_model: list[str],
+    test_settings: DatabaseSettings,
+    monkeypatch: pytest.MonkeyPatch,
+    args: list[str],
+    mode: SearchMode,
+    strategy: Strategy,
+    k: int,
+) -> None:
+    monkeypatch.setenv("GDOCS_RETRIEVAL", "keyword")
+    monkeypatch.setenv("GDOCS_CHUNKER", "section")
+    with connect(test_settings) as conn:
+        results = search(
+            conn,
+            FakeEmbedder(FAKE_MODEL),
+            QUERY,
+            version=VERSION,
+            strategy=strategy,
+            mode=mode,
+            k=k,
+        )
+    assert len(results) == k
+
+    result = runner.invoke(app, ["search", QUERY, "--version", VERSION, *args])
+
+    header = f"{VERSION}: {mode} search in {strategy} chunks"
+    blocks = [header, *(f"\n{_shown(rank, found)}" for rank, found in enumerate(results, 1))]
+    assert (result.exit_code, result.output) == (0, "\n".join(blocks) + "\n")
+    assert fake_model == [MODEL_ID, MODEL_ID]  # the index and the search
+
+
+def test_search_keeps_the_vector_of_the_query(
+    indexed: None, test_settings: DatabaseSettings
+) -> None:
+    args = ["search", QUERY, "--version", VERSION, "--mode", "vector", "--chunker", "fixed"]
+    result = runner.invoke(app, args)
+
+    assert result.exit_code == 0, result.output
+    text = QUERY_PREFIX + QUERY
+    with connect(test_settings) as conn:
+        assert list(repo.load_cached_embeddings(conn, FAKE_MODEL, [text])) == [text]
+
+
+def test_search_for_a_missing_word_finds_nothing(
+    indexed: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GDOCS_RETRIEVAL", "keyword")
+    monkeypatch.setenv("GDOCS_CHUNKER", "fixed")
+
+    result = runner.invoke(app, ["search", "zzqxnotaword", "--version", VERSION])
+
+    assert (result.exit_code, result.output) == (
+        0,
+        f"{VERSION}: keyword search in fixed chunks found nothing\n",
+    )
+
+
+def test_search_of_a_version_that_is_not_indexed_is_a_usage_error(
+    cli_db: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GDOCS_RETRIEVAL", "keyword")
+    monkeypatch.setenv("GDOCS_CHUNKER", "fixed")
+    ingested = runner.invoke(app, ["ingest", str(CORPUS / "docs-v1.pdf"), "--version", VERSION])
+    assert ingested.exit_code == 0, ingested.output
+
+    result = runner.invoke(app, ["search", QUERY, "--version", VERSION])
+
+    words = unboxed(result.output)
+    assert result.exit_code == 2
+    assert f"{VERSION} has no index for fixed chunks" in words
+    assert "gdocs index" in words
     assert "Traceback" not in words
