@@ -86,11 +86,11 @@ def _message_body(message: Message) -> dict[str, object]:
     body: dict[str, object] = {"role": message.role, "content": _as_text(message.content)}
     if message.tool_calls:
         body["tool_calls"] = [
-            {"function": {"name": call.name, "arguments": _as_text(call.arguments)}}
+            {"function": {"name": _as_text(call.name), "arguments": _as_text(call.arguments)}}
             for call in message.tool_calls
         ]
     if message.tool_name is not None:
-        body["tool_name"] = message.tool_name
+        body["tool_name"] = _as_text(message.tool_name)
     return body
 
 
