@@ -1,6 +1,6 @@
 # ADR-0001: PDF parser for ingest
 
-Status: proposed. Laur approves it in the pull request.
+Status: accepted on 2026-12-24.
 
 ## Context
 
