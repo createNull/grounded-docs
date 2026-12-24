@@ -1,6 +1,6 @@
 """Runtime settings, read from the environment and from `.env` in the working directory."""
 
-from pydantic import SecretStr
+from pydantic import PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from grounded_docs.domain.document import SearchMode, Strategy
@@ -33,3 +33,15 @@ class RetrievalSettings(BaseSettings):
 
     chunker: Strategy = "fixed"
     retrieval: SearchMode = "hybrid"
+
+
+class BudgetSettings(BaseSettings):
+    """GDOCS_MAX_TOKENS and GDOCS_MAX_SECONDS, per run (one question). The defaults are first
+    guesses until T4.7 measures real runs."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="GDOCS_", env_file=".env", env_ignore_empty=True, extra="ignore"
+    )
+
+    max_tokens: PositiveInt = 100_000
+    max_seconds: PositiveInt = 300
