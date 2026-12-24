@@ -52,6 +52,15 @@ class LLMRequest(_Strict):
     tools: tuple[ToolSpec, ...] = ()
     output_schema: dict[str, JsonValue] | None = None
 
+    @model_validator(mode="after")
+    def _not_both_tools_and_output_schema(self) -> Self:
+        if self.tools and self.output_schema is not None:
+            raise ValueError(
+                "tools and output_schema cannot go into one request: "
+                "a model then never calls a tool"
+            )
+        return self
+
 
 class LLMResponse(_Strict):
     """With an `output_schema`, `message.content` holds the JSON text. The caller validates it with
@@ -59,7 +68,7 @@ class LLMResponse(_Strict):
 
     message: Message  # the agent loop appends it to the next request as it is
     usage: Usage
-    truncated: bool  # the model stopped at max_tokens, so the content is incomplete
+    truncated: bool  # stopped at max_tokens or at the end of the context: content is incomplete
 
     @model_validator(mode="after")
     def _message_is_from_the_assistant(self) -> Self:

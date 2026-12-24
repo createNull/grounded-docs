@@ -1,0 +1,40 @@
+{
+  "model": "grounded-docs-no-such-model:latest",
+  "context_tokens": 8192,
+  "request": {
+    "messages": [
+      {
+        "role": "user",
+        "content": "When is the coffee machine in the kitchen descaled?",
+        "tool_calls": [],
+        "tool_name": null
+      }
+    ],
+    "max_tokens": 100,
+    "tools": [],
+    "output_schema": null
+  },
+  "body": {
+    "model": "grounded-docs-no-such-model:latest",
+    "messages": [
+      {
+        "role": "user",
+        "content": "When is the coffee machine in the kitchen descaled?"
+      }
+    ],
+    "stream": false,
+    "think": false,
+    "truncate": false,
+    "options": {
+      "temperature": 0,
+      "seed": 1,
+      "presence_penalty": 0,
+      "num_ctx": 8192,
+      "num_predict": 100
+    }
+  },
+  "status": 404,
+  "response": {
+    "error": "model 'grounded-docs-no-such-model:latest' not found"
+  }
+}

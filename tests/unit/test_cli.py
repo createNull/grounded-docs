@@ -1,11 +1,14 @@
 import re
+from contextlib import nullcontext
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
+from grounded_docs import cli
 from grounded_docs.cli import _shown, app
 from grounded_docs.domain.document import Chunk, ScoredChunk
+from grounded_docs.llm.base import ProviderError
 
 
 def run(*args: str) -> tuple[int, str]:
@@ -55,6 +58,30 @@ def test_bad_search_options_are_usage_errors(option: str, value: str) -> None:
     code, output = run("search", "query", "--version", "v1", option, value)
     assert code == 2
     assert option in output
+
+
+@pytest.mark.parametrize(
+    ("call", "args"),
+    [
+        ("index_version", ("index", "--version", "v1")),
+        ("search", ("search", "query", "--version", "v1")),
+    ],
+)
+def test_a_provider_error_is_one_line_on_stderr(
+    monkeypatch: pytest.MonkeyPatch, call: str, args: tuple[str, ...]
+) -> None:
+    def fail(*args: object, **kwargs: object) -> None:
+        raise ProviderError("Ollama is not reachable")
+
+    monkeypatch.setattr(cli, "DatabaseSettings", lambda: None)
+    monkeypatch.setattr(cli, "connect", lambda settings: nullcontext())
+    monkeypatch.setattr(cli, call, fail)
+
+    result = CliRunner().invoke(app, args)
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit)  # not the error itself, with its traceback
+    assert (result.stdout, result.stderr) == ("", "error: Ollama is not reachable\n")
 
 
 def _result(

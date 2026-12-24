@@ -3,9 +3,9 @@
 import math
 
 import pytest
-from ollama import ResponseError
 
 from grounded_docs.llm.adapters.ollama import OllamaEmbedder
+from grounded_docs.llm.base import ProviderError
 from grounded_docs.retrieval.embedder import DIMENSION, DOCUMENT_PREFIX, MODEL_ID, QUERY_PREFIX
 
 pytestmark = pytest.mark.live
@@ -30,5 +30,5 @@ def test_the_model_returns_unit_vectors_that_rank_the_answer_first() -> None:
 
 
 def test_a_text_over_the_input_limit_is_refused_and_not_cut() -> None:
-    with pytest.raises(ResponseError):
+    with pytest.raises(ProviderError, match="status"):
         OllamaEmbedder(MODEL_ID).embed([DOCUMENT_PREFIX + "retention " * 5000])

@@ -69,6 +69,15 @@ def test_a_request_needs_a_message_and_a_positive_max_tokens(
         LLMRequest(messages=messages, max_tokens=max_tokens)
 
 
+def test_tools_and_an_output_schema_do_not_go_together() -> None:
+    message = Message(role="user", content="q")
+    tool = ToolSpec(name="t", description="d", parameters={})
+    LLMRequest(messages=(message,), max_tokens=10, tools=(tool,))
+    LLMRequest(messages=(message,), max_tokens=10, output_schema={})
+    with pytest.raises(ValidationError, match="a model then never calls a tool"):
+        LLMRequest(messages=(message,), max_tokens=10, tools=(tool,), output_schema={})
+
+
 def test_unknown_fields_and_other_types_are_errors() -> None:
     fields = {"messages": (Message(role="user", content="q"),), "max_tokens": 10}
     LLMRequest.model_validate(fields)
