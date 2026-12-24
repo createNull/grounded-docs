@@ -4,7 +4,7 @@ import hashlib
 import re
 import textwrap
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, NoReturn
 
 import typer
 
@@ -12,6 +12,7 @@ from grounded_docs.config import DatabaseSettings, RetrievalSettings
 from grounded_docs.domain.document import ScoredChunk, SearchMode, Strategy
 from grounded_docs.ingest.pdf import PdfSource
 from grounded_docs.llm.adapters.ollama import OllamaEmbedder
+from grounded_docs.llm.base import ProviderError
 from grounded_docs.retrieval.embedder import MODEL_ID
 from grounded_docs.retrieval.indexing import UnknownVersionError, index_version
 from grounded_docs.retrieval.search import NotIndexedError, search
@@ -70,6 +71,8 @@ def index(
         except UnknownVersionError:
             message = f"{version} is not stored; run `gdocs ingest` first"
             raise typer.BadParameter(message, param_hint="--version") from None
+        except ProviderError as error:
+            _fail(error)
     typer.echo(
         f"{version}: indexed {counts['fixed']} fixed and {counts['section']} section chunks,"
         f" {sum(tokens)} tokens embedded"
@@ -103,12 +106,19 @@ def search_command(
         except NotIndexedError:
             message = f"{version} has no index for {strategy} chunks; run `gdocs index` first"
             raise typer.BadParameter(message, param_hint="--version") from None
+        except ProviderError as error:
+            _fail(error)
     header = f"{version}: {search_mode} search in {strategy} chunks"
     if not results:
         typer.echo(f"{header} found nothing")
         return
     blocks = [header, *(f"\n{_shown(rank, result)}" for rank, result in enumerate(results, 1))]
     typer.echo("\n".join(blocks))
+
+
+def _fail(error: ProviderError) -> NoReturn:
+    typer.echo(f"error: {error}", err=True)
+    raise typer.Exit(1)
 
 
 def _shown(rank: int, result: ScoredChunk) -> str:

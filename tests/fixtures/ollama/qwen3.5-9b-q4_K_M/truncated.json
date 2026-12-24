@@ -1,0 +1,64 @@
+{
+  "model": "qwen3.5:9b-q4_K_M",
+  "context_tokens": 8192,
+  "request": {
+    "messages": [
+      {
+        "role": "system",
+        "content": "You help the staff of an office. Be brief.",
+        "tool_calls": [],
+        "tool_name": null
+      },
+      {
+        "role": "user",
+        "content": "When is the coffee machine in the kitchen descaled?",
+        "tool_calls": [],
+        "tool_name": null
+      }
+    ],
+    "max_tokens": 3,
+    "tools": [],
+    "output_schema": null
+  },
+  "body": {
+    "model": "qwen3.5:9b-q4_K_M",
+    "messages": [
+      {
+        "role": "system",
+        "content": "You help the staff of an office. Be brief."
+      },
+      {
+        "role": "user",
+        "content": "When is the coffee machine in the kitchen descaled?"
+      }
+    ],
+    "stream": false,
+    "think": false,
+    "truncate": false,
+    "options": {
+      "temperature": 0,
+      "seed": 1,
+      "presence_penalty": 0,
+      "num_ctx": 8192,
+      "num_predict": 3
+    }
+  },
+  "status": 200,
+  "response": {
+    "model": "qwen3.5:9b-q4_K_M",
+    "created_at": "2026-12-24T19:48:58.027182Z",
+    "message": {
+      "role": "assistant",
+      "content": "The coffee machine"
+    },
+    "done": true,
+    "done_reason": "length",
+    "total_duration": 148808875,
+    "load_duration": 707292,
+    "prompt_eval_count": 39,
+    "prompt_eval_cached_count": 35,
+    "prompt_eval_duration": 56055000,
+    "eval_count": 3,
+    "eval_duration": 84223000
+  }
+}

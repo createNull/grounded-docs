@@ -1,7 +1,8 @@
 from collections.abc import Sequence
 
+import httpx
 import pytest
-from ollama import EmbedResponse
+from ollama import Client, EmbedResponse, ResponseError
 
 from grounded_docs.llm.adapters import ollama as adapter
 from grounded_docs.llm.base import LLMRequest, Message, ProviderError
@@ -26,7 +27,7 @@ class StubClient:
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch) -> StubClient:
     stub = StubClient()
-    monkeypatch.setattr(adapter, "Client", lambda: stub)
+    monkeypatch.setattr(adapter, "Client", lambda timeout: stub)
     return stub
 
 
@@ -63,6 +64,69 @@ def test_a_missing_token_count_is_an_error(client: StubClient, tokens_per_text: 
     with pytest.raises(ProviderError, match="no input token count for some-model"):
         adapter.OllamaEmbedder("some-model", on_tokens=tokens.append).embed(["1"])
     assert tokens == []
+
+
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (ConnectionError("no server"), "not reachable.*ollama serve"),
+        (ResponseError('{"error": "model not found"}', 404), "status 404: model not found"),
+        (httpx.ReadTimeout("slow"), "did not answer in time"),
+        (httpx.ReadError("reset"), "call to Ollama failed.*reset"),
+    ],
+)
+def test_client_errors_become_provider_errors_without_a_retry(
+    client: StubClient, monkeypatch: pytest.MonkeyPatch, error: Exception, message: str
+) -> None:
+    calls: list[int] = []
+
+    def fail(model: str, input: Sequence[str], truncate: bool | None) -> EmbedResponse:
+        calls.append(1)
+        raise error
+
+    monkeypatch.setattr(client, "embed", fail)
+
+    with pytest.raises(ProviderError, match=message) as caught:
+        adapter.OllamaEmbedder("some-model").embed(["1"])
+
+    assert caught.value.__cause__ is error
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(200, text="<html>"),
+        httpx.Response(200, json=[]),
+        httpx.Response(200, json={"model": "m"}),
+        httpx.Response(500, json=[]),
+    ],
+)
+def test_an_unusable_body_is_a_provider_error(
+    monkeypatch: pytest.MonkeyPatch, response: httpx.Response
+) -> None:
+    transport = httpx.MockTransport(lambda request: response)
+    real = Client
+    monkeypatch.setattr(adapter, "Client", lambda timeout: real(transport=transport))
+    with pytest.raises(ProviderError, match="call to Ollama failed"):
+        adapter.OllamaEmbedder("some-model").embed(["1"])
+
+
+def test_the_call_has_a_time_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    limits: list[dict[str, float]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        limits.append(request.extensions["timeout"])
+        return httpx.Response(200, json={"embeddings": [[1.0]], "prompt_eval_count": 1})
+
+    real = Client
+    monkeypatch.setattr(
+        adapter,
+        "Client",
+        lambda timeout: real(timeout=timeout, transport=httpx.MockTransport(handler)),
+    )
+    adapter.OllamaEmbedder("some-model").embed(["1"])
+    assert [limit["read"] for limit in limits] == [300.0]
 
 
 def test_embedding_tokens_count_against_the_budget(client: StubClient) -> None:
