@@ -15,7 +15,20 @@ from psycopg import Connection
 from psycopg.pq import TransactionStatus
 from psycopg.types.json import Jsonb
 
-from grounded_docs.domain.document import Block, Chunk, Document, Section, Strategy
+from grounded_docs.domain.document import (
+    Block,
+    Chunk,
+    Document,
+    ScoredChunk,
+    Section,
+    Strategy,
+)
+
+# The columns that _chunk reads, in its order, from the chunks table as c.
+_CHUNK_COLUMNS = (
+    "c.id, c.section_id, c.heading_path, c.page_start, c.page_end, c.strategy,"
+    " c.text, c.hidden_suspect"
+)
 
 
 @contextmanager
@@ -119,39 +132,91 @@ def save_chunks(
         )
 
 
+def _chunk(version: str, row: Sequence[Any]) -> Chunk:
+    chunk_id, section_id, heading_path, page_start, page_end, strategy, text, hidden = row
+    return Chunk(
+        id=chunk_id,
+        doc_version=version,
+        section_id=section_id,
+        heading_path=tuple(heading_path),
+        page_start=page_start,
+        page_end=page_end,
+        strategy=strategy,
+        text=text,
+        hidden_suspect=hidden,
+    )
+
+
 def load_chunks(conn: Connection[Any], version: str, strategy: Strategy) -> list[Chunk]:
     """Chunks in the order of their sections, then by ID (compared byte by byte)."""
     rows = conn.execute(
-        "SELECT c.id, c.section_id, c.heading_path, c.page_start, c.page_end, c.strategy,"
-        " c.text, c.hidden_suspect"
+        f"SELECT {_CHUNK_COLUMNS}"
         " FROM chunks c JOIN sections s USING (version, section_id)"
         " WHERE c.version = %s AND c.strategy = %s"
         ' ORDER BY s.position, c.id COLLATE "C"',
         (version, strategy),
     ).fetchall()
-    return [
-        Chunk(
-            id=chunk_id,
-            doc_version=version,
-            section_id=section_id,
-            heading_path=tuple(heading_path),
-            page_start=page_start,
-            page_end=page_end,
-            strategy=stored_strategy,
-            text=text,
-            hidden_suspect=hidden_suspect,
-        )
-        for (
-            chunk_id,
-            section_id,
-            heading_path,
-            page_start,
-            page_end,
-            stored_strategy,
-            text,
-            hidden_suspect,
-        ) in rows
-    ]
+    return [_chunk(version, row) for row in rows]
+
+
+def is_indexed(conn: Connection[Any], version: str, strategy: Strategy, model_id: str) -> bool:
+    """Whether a chunk of this version and strategy is embedded with this model."""
+    row = conn.execute(
+        "SELECT EXISTS (SELECT 1 FROM chunks"
+        " WHERE version = %s AND strategy = %s AND embedding_model = %s)",
+        (version, strategy, model_id),
+    ).fetchone()
+    return row is not None and bool(row[0])
+
+
+def _scored(version: str, rows: Sequence[Sequence[Any]]) -> list[ScoredChunk]:
+    """Rows of _CHUNK_COLUMNS followed by the score."""
+    return [ScoredChunk(chunk=_chunk(version, row[:-1]), score=row[-1]) for row in rows]
+
+
+def search_by_vector(
+    conn: Connection[Any],
+    version: str,
+    strategy: Strategy,
+    model_id: str,
+    vector: Sequence[float],
+    *,
+    limit: int | None,
+    include_hidden: bool,
+) -> list[ScoredChunk]:
+    """Best first by cosine similarity, over every chunk embedded with this model."""
+    rows = conn.execute(
+        f"SELECT {_CHUNK_COLUMNS}, 1 - (c.embedding <=> %s) AS score FROM chunks c"
+        " WHERE c.version = %s AND c.strategy = %s AND c.embedding_model = %s"
+        " AND (%s OR NOT c.hidden_suspect)"
+        ' ORDER BY score DESC, c.id COLLATE "C" LIMIT %s',
+        (Vector(list(vector)), version, strategy, model_id, include_hidden, limit),
+    ).fetchall()
+    return _scored(version, rows)
+
+
+def search_by_words(
+    conn: Connection[Any],
+    version: str,
+    strategy: Strategy,
+    query: str,
+    *,
+    limit: int | None,
+    include_hidden: bool,
+) -> list[ScoredChunk]:
+    """The chunks that have any word of the query, best first by ts_rank."""
+    # plainto_tsquery reads no operators, so a query cannot inject any. It joins the words with
+    # AND; replacing the separator with its quotes, not a bare &, leaves a URL with & whole.
+    rows = conn.execute(
+        f"SELECT {_CHUNK_COLUMNS}, ts_rank(c.search, q.words) AS score FROM chunks c,"
+        " (SELECT replace(plainto_tsquery('english', %s)::text,"
+        " ''' & ''', ''' | ''')::tsquery AS words) q"
+        " WHERE c.version = %s AND c.strategy = %s AND c.search @@ q.words"
+        " AND (%s OR NOT c.hidden_suspect)"
+        ' ORDER BY score DESC, c.id COLLATE "C" LIMIT %s',
+        (query, version, strategy, include_hidden, limit),
+    ).fetchall()
+    return _scored(version, rows)
 
 
 def save_chunk_embeddings(
