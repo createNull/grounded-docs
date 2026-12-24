@@ -1,6 +1,6 @@
 # ADR-0004: Local models for the agent and the validator
 
-Status: proposed on 2026-12-24.
+Status: accepted on 2026-12-24.
 
 ## Context
 
