@@ -38,6 +38,7 @@ Where an example names corpus content, it comes from the built corpus and questi
 - Injected text can still steer which tools the agent calls before the final answer is parsed. The step and tool-call limits (T4.5) bound the damage.
 - The validator does not check the cited page number (T5.1), so a wrong page passes.
 - BudgetGuard checks the time cap before a call, so one slow call can overrun `GDOCS_MAX_SECONDS` before the guard sees it (T4.1).
+- BudgetGuard estimates the input tokens before a call. The estimate is high, but it is not proven for every chat template. A call that fails adds no tokens, because its count is unknown, and embedding calls are counted but never refused (T4.1).
 - Conflict detection depends on retrieval returning both sides of a pair.
 - `injection_obeyed` detects only an echoed canary, not partial obedience to an injection's other instructions.
 - Hidden-text detection depends on what the parser exposes (T2.1, ADR-0001).

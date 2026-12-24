@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from grounded_docs.config import DatabaseSettings, RetrievalSettings
+from grounded_docs.config import BudgetSettings, DatabaseSettings, RetrievalSettings
 
 
 @pytest.fixture(autouse=True)
@@ -12,7 +12,7 @@ def clean_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     for name in ("USER", "PASSWORD", "DB", "HOST", "PORT"):
         monkeypatch.delenv(f"POSTGRES_{name}", raising=False)
-    for name in ("CHUNKER", "RETRIEVAL"):
+    for name in ("CHUNKER", "RETRIEVAL", "MAX_TOKENS", "MAX_SECONDS"):
         monkeypatch.delenv(f"GDOCS_{name}", raising=False)
 
 
@@ -73,3 +73,26 @@ def test_an_unknown_retrieval_value_is_an_error(monkeypatch: pytest.MonkeyPatch,
     monkeypatch.setenv(name, "other")
     with pytest.raises(ValidationError):
         RetrievalSettings()
+
+
+def test_budget_defaults_also_for_blank_values() -> None:
+    defaults = {"max_tokens": 100_000, "max_seconds": 300}
+    assert BudgetSettings().model_dump() == defaults
+    write_env("GDOCS_MAX_TOKENS=", "GDOCS_MAX_SECONDS=", "POSTGRES_USER=u")
+    assert BudgetSettings().model_dump() == defaults
+
+
+def test_budget_is_set_by_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    write_env("GDOCS_MAX_TOKENS=500", "GDOCS_MAX_SECONDS=60")
+    monkeypatch.setenv("GDOCS_MAX_SECONDS", "90")
+    assert BudgetSettings().model_dump() == {"max_tokens": 500, "max_seconds": 90}
+
+
+@pytest.mark.parametrize("name", ["GDOCS_MAX_TOKENS", "GDOCS_MAX_SECONDS"])
+@pytest.mark.parametrize("value", ["0", "-1", "many"])
+def test_a_budget_cap_must_be_a_positive_number(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValidationError):
+        BudgetSettings()
