@@ -9,6 +9,7 @@ from grounded_docs.domain.document import Block, Chunk, Document, Section, Strat
 from grounded_docs.ingest.pdf import PdfSource
 from grounded_docs.store import repository as repo
 from grounded_docs.store.db import connect
+from tests.fakes import pad
 
 pytestmark = pytest.mark.integration
 
@@ -112,7 +113,7 @@ def test_nothing_is_committed_for_the_caller(test_settings: DatabaseSettings) ->
     with connect(test_settings) as fresh:
         repo.save_document(fresh, document("uncommitted", "alpha"), "hash")
         fresh.rollback()
-        repo.save_cached_embeddings(fresh, "uncommitted", {"text": [1.0]})
+        repo.save_cached_embeddings(fresh, "uncommitted", {"text": pad(1.0)})
         fresh.rollback()
         assert repo.load_document(fresh, "uncommitted") is None
         assert repo.load_cached_embeddings(fresh, "uncommitted", ["text"]) == {}
@@ -172,9 +173,9 @@ def test_full_text_column_matches_stems(saved: Conn) -> None:
 
 def test_chunk_embeddings_are_stored(saved: Conn) -> None:
     repo.save_chunks(saved, "v1", "fixed", [chunk("a"), chunk("b")])
-    repo.save_chunk_embeddings(saved, "model-a", {"a": [0.1, -2.5, 3.0]})
+    repo.save_chunk_embeddings(saved, "model-a", {"a": pad(0.1, -2.5, 3.0)})
     rows = saved.execute("SELECT id, embedding, embedding_model FROM chunks ORDER BY id").fetchall()
-    assert rows[0][1].to_list() == pytest.approx([0.1, -2.5, 3.0], rel=1e-6)
+    assert rows[0][1].to_list() == pytest.approx(pad(0.1, -2.5, 3.0), rel=1e-6)
     assert [(row[0], row[2]) for row in rows] == [("a", "model-a"), ("b", None)]
     assert rows[1][1] is None
 
@@ -182,19 +183,19 @@ def test_chunk_embeddings_are_stored(saved: Conn) -> None:
 def test_unknown_chunk_id_changes_nothing(saved: Conn) -> None:
     repo.save_chunks(saved, "v1", "fixed", [chunk("a")])
     with pytest.raises(ValueError, match="unknown chunk id: missing"):
-        repo.save_chunk_embeddings(saved, "model-a", {"a": [1.0], "missing": [2.0]})
+        repo.save_chunk_embeddings(saved, "model-a", {"a": pad(1.0), "missing": pad(2.0)})
     assert saved.execute("SELECT embedding FROM chunks").fetchall() == [(None,)]
 
 
 def test_embedding_cache(conn: Conn) -> None:
-    repo.save_cached_embeddings(conn, "model-a", {"one": [0.1, 0.2], "two": [0.3, 0.4]})
+    repo.save_cached_embeddings(conn, "model-a", {"one": pad(0.1, 0.2), "two": pad(0.3, 0.4)})
 
     hits = repo.load_cached_embeddings(conn, "model-a", ["one", "three"])
     assert hits.keys() == {"one"}
-    assert hits["one"] == pytest.approx([0.1, 0.2], rel=1e-6)
+    assert hits["one"] == pytest.approx(pad(0.1, 0.2), rel=1e-6)
     assert repo.load_cached_embeddings(conn, "model-b", ["one"]) == {}
 
-    repo.save_cached_embeddings(conn, "model-b", {"one": [9.0, 9.0]})
-    repo.save_cached_embeddings(conn, "model-a", {"one": [0.5, 0.6]})
-    assert repo.load_cached_embeddings(conn, "model-b", ["one"]) == {"one": [9.0, 9.0]}
+    repo.save_cached_embeddings(conn, "model-b", {"one": pad(9.0, 9.0)})
+    repo.save_cached_embeddings(conn, "model-a", {"one": pad(0.5, 0.6)})
+    assert repo.load_cached_embeddings(conn, "model-b", ["one"]) == {"one": pad(9.0, 9.0)}
     assert repo.load_cached_embeddings(conn, "model-a", ["one"])["one"] == hits["one"]

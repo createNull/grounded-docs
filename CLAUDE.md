@@ -17,6 +17,7 @@ The task list lives in `PLAN.md` (local only, not committed). Start every sessio
 | `make up` / `make down` | Start / stop local Postgres + pgvector |
 | `make migrate` | Apply the database migrations (needs `make up`) |
 | `uv run gdocs ingest PATH --version v1` | Store a PDF as one documentation version (needs `make migrate`) |
+| `uv run gdocs index --version v1` | Chunk an ingested version and embed the chunks (needs Ollama and `ollama pull nomic-embed-text:v1.5`) |
 | `make corpus` | Rebuild the synthetic corpus PDFs (dev only) |
 | `make eval-smoke` / `make eval-full` | Run evals on local models (token- and time-capped) |
 | `make eval-estimate` | Project the run time of a full eval run |

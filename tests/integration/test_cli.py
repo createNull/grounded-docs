@@ -1,5 +1,6 @@
 import hashlib
-from collections.abc import Iterator
+import re
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -11,13 +12,16 @@ from grounded_docs.cli import app
 from grounded_docs.config import DatabaseSettings
 from grounded_docs.domain.document import Chunk
 from grounded_docs.ingest.pdf import PdfSource
+from grounded_docs.retrieval.embedder import MODEL_ID
 from grounded_docs.store import repository as repo
 from grounded_docs.store.db import connect
+from tests.fakes import FakeEmbedder
 
 pytestmark = pytest.mark.integration
 
 CORPUS = Path(__file__).resolve().parents[2] / "data" / "corpus" / "build"
 VERSION = "cli-test"
+FAKE_MODEL = "cli-test-fake"
 runner = CliRunner()
 
 Conn = psycopg.Connection[Any]
@@ -34,6 +38,7 @@ def cli_db(test_settings: DatabaseSettings, monkeypatch: pytest.MonkeyPatch) -> 
     yield
     with connect(test_settings) as conn:
         conn.execute("DELETE FROM documents WHERE version = %s", (VERSION,))
+        conn.execute("DELETE FROM embedding_cache WHERE model_id = %s", (FAKE_MODEL,))
 
 
 def snapshot(conn: Conn) -> tuple[list[Any], list[Any], list[Any]]:
@@ -134,3 +139,50 @@ def test_failed_replacement_keeps_the_stored_version(
     assert (result.exit_code, result.output) == (1, "")
     with connect(test_settings) as conn:
         assert snapshot(conn) == before
+
+
+@pytest.fixture
+def fake_model(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Replaces the Ollama adapter; returns the model IDs that the command asked for."""
+    asked: list[str] = []
+
+    def make(model_id: str, on_tokens: Callable[[int], None]) -> FakeEmbedder:
+        asked.append(model_id)
+        return FakeEmbedder(FAKE_MODEL, on_tokens)
+
+    monkeypatch.setattr("grounded_docs.cli.OllamaEmbedder", make)
+    return asked
+
+
+def test_index_saves_chunks_and_a_second_run_embeds_nothing(
+    cli_db: None, test_settings: DatabaseSettings, fake_model: list[str]
+) -> None:
+    ingested = runner.invoke(app, ["ingest", str(CORPUS / "docs-v1.pdf"), "--version", VERSION])
+    assert ingested.exit_code == 0, ingested.output
+
+    first = runner.invoke(app, ["index", "--version", VERSION])
+    second = runner.invoke(app, ["index", "--version", VERSION])
+
+    assert first.exit_code == 0, first.output
+    assert second.exit_code == 0, second.output
+    with connect(test_settings) as conn:
+        fixed = len(repo.load_chunks(conn, VERSION, "fixed"))
+        section = len(repo.load_chunks(conn, VERSION, "section"))
+    assert fixed and section
+    counts = f"{VERSION}: indexed {fixed} fixed and {section} section chunks"
+    tokens = re.fullmatch(rf"{counts}, (\d+) tokens embedded\n", first.output)
+    assert tokens is not None, first.output
+    assert int(tokens[1]) > fixed + section
+    assert second.output == f"{counts}, 0 tokens embedded\n"
+    assert fake_model == [MODEL_ID, MODEL_ID]
+
+
+def test_index_of_an_unknown_version_is_a_usage_error(cli_db: None, fake_model: list[str]) -> None:
+    result = runner.invoke(app, ["index", "--version", "v9"])
+
+    output = re.sub(r"\x1b\[[0-9;]*m", "", result.output)  # colors, forced in CI
+    words = " ".join(output.replace("\u2502", " ").split())  # the message is boxed and wrapped
+    assert result.exit_code == 2
+    assert "v9 is not stored" in words
+    assert "gdocs ingest" in words
+    assert "Traceback" not in words
