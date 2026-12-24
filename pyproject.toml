@@ -14,7 +14,11 @@ dependencies = [
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     "sqlalchemy>=2.1.10",
+    "typer>=0.29.5",
 ]
+
+[project.scripts]
+gdocs = "grounded_docs.cli:app"
 
 [build-system]
 requires = ["uv_build>=0.9.25,<0.10.0"]
@@ -127,9 +131,8 @@ forbidden_modules = [
     "grounded_docs.api",
 ]
 
-# grounded_docs.cli does not exist yet (import-linter errors on missing modules).
 # tests/architecture/test_imports.py enforces this rule and the domain rule for every
-# module, including ones added after these lists were written; add cli here once it exists.
+# module, including ones added after these lists were written.
 [[tool.importlinter.contracts]]
 name = "api and cli are entry points; nothing imports them"
 type = "forbidden"
@@ -144,7 +147,7 @@ source_modules = [
     "grounded_docs.diffing",
     "grounded_docs.evals",
 ]
-forbidden_modules = ["grounded_docs.api"]
+forbidden_modules = ["grounded_docs.api", "grounded_docs.cli"]
 
 [tool.alembic]
 script_location = "%(here)s/src/grounded_docs/store/migrations"
