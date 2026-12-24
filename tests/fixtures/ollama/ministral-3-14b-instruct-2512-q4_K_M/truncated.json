@@ -46,19 +46,19 @@
   "status": 200,
   "response": {
     "model": "ministral-3:14b-instruct-2512-q4_K_M",
-    "created_at": "2026-12-24T19:49:10.980415Z",
+    "created_at": "2026-12-24T21:02:54.416559Z",
     "message": {
       "role": "assistant",
       "content": "The coffee machine"
     },
     "done": true,
     "done_reason": "length",
-    "total_duration": 195821792,
-    "load_duration": 806792,
+    "total_duration": 193854583,
+    "load_duration": 549417,
     "prompt_eval_count": 28,
     "prompt_eval_cached_count": 27,
-    "prompt_eval_duration": 61413000,
+    "prompt_eval_duration": 62629000,
     "eval_count": 3,
-    "eval_duration": 120934000
+    "eval_duration": 121882000
   }
 }

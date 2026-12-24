@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import jsonschema
 import pytest
 
 from grounded_docs.domain.usage import Usage
@@ -18,7 +19,8 @@ from grounded_docs.llm.base import (
     ToolCall,
     ToolSpec,
 )
-from tools.record_ollama import AGENT_MODELS, CASES, FIXTURES, record
+from tests.replay import replay
+from tools.record_ollama import CASES, SMALL_CONTEXT, TWO_QUESTIONS, record
 
 QUESTION = Message(role="user", content="q")
 REQUEST = LLMRequest(messages=(QUESTION,), max_tokens=50)
@@ -119,7 +121,7 @@ def test_tools_and_tool_messages_are_sent_whole() -> None:
         messages=(
             Message(role="system", content="s"),
             QUESTION,
-            Message(role="assistant", content="", tool_calls=calls),
+            Message(role="assistant", content="I look.", tool_calls=calls),
             Message(role="tool", content="r", tool_name="look_up"),
             Message(role="tool", content="r9", tool_name="look_up"),
         ),
@@ -135,7 +137,7 @@ def test_tools_and_tool_messages_are_sent_whole() -> None:
         {"role": "user", "content": "q"},
         {
             "role": "assistant",
-            "content": "",
+            "content": "I look.",
             # A result belongs to its call only by the order.
             "tool_calls": [
                 {"function": {"name": "look_up", "arguments": {"options": {"k": 2}}}},
@@ -179,7 +181,8 @@ def test_a_text_answer() -> None:
     )
 
 
-def test_tool_calls_without_content() -> None:
+@pytest.mark.parametrize("content", [None, "I look."])
+def test_tool_calls_with_and_without_content(content: str | None) -> None:
     message = {
         "role": "assistant",
         "tool_calls": [
@@ -187,10 +190,12 @@ def test_tool_calls_without_content() -> None:
             {"function": {"name": "other", "arguments": {}}},
         ],
     }
+    if content is not None:
+        message["content"] = content
 
     response = _generate(_chat(message=message))
 
-    assert response.message.content == ""
+    assert response.message.content == (content or "")
     assert response.message.tool_calls == (
         ToolCall(name="look_up", arguments={"options": {"k": 2}}),
         ToolCall(name="other", arguments={}),
@@ -301,63 +306,28 @@ def test_the_call_has_time_limits() -> None:
     assert limits == [{"connect": 5.0, "read": 300.0, "write": 300.0, "pool": 300.0}]
 
 
-def _replay(path: Path) -> None:
-    """Plays a recorded response. Checks the body sent, and that the case ends as it must."""
-    fixture = json.loads(path.read_text(encoding="utf-8"))
-    received = fixture["response"]
-    response = (
-        httpx.Response(fixture["status"], text=received)
-        if isinstance(received, str)
-        else httpx.Response(fixture["status"], json=received)
-    )
-    server = Server(response)
-    case = CASES[path.stem]
-    assert fixture["request"] == case.request.model_dump(mode="json"), "record it again"
-
-    case.run(
-        adapter.OllamaProvider(
-            fixture["model"],
-            context_tokens=fixture["context_tokens"],
-            transport=httpx.MockTransport(server),
-        )
-    )
-
-    assert server.bodies == [fixture["body"]]
-
-
-# The agent models must be recorded; a recording of another model is replayed too.
-RECORDED = sorted(
-    {model.replace(":", "-") for model in AGENT_MODELS}
-    | {path.name for path in FIXTURES.glob("*") if path.is_dir()}
-)
-
-
-@pytest.mark.parametrize("case", CASES)
-@pytest.mark.parametrize("directory", RECORDED)
-def test_recorded_responses(directory: str, case: str) -> None:
-    path = FIXTURES / directory / f"{case}.json"
-    assert path.is_file(), f"not recorded: {path}; run `uv run python -m tools.record_ollama MODEL`"
-    _replay(path)
-
-
-def test_every_recorded_file_is_a_known_case() -> None:
-    assert {path.stem for path in FIXTURES.glob("*/*.json")} <= set(CASES)
-
-
-def _fake_ollama(request: httpx.Request, **changes: Any) -> httpx.Response:
+def _fake_ollama(request: httpx.Request) -> httpx.Response:
     """Answers every case of the recorder as it must."""
     body = json.loads(request.content)
+    small = body["options"]["num_ctx"] == SMALL_CONTEXT
     headers = {"x-secret": "not for the file"}
     if body["model"] != "some:model":
         return httpx.Response(404, json={"error": "no such model"}, headers=headers)
-    if body["options"]["num_ctx"] == 2048:
+    if small and body["options"]["num_predict"] == 100:
         return httpx.Response(400, json={"error": "over the context"}, headers=headers)
-    message: dict[str, Any] = {"role": "assistant", "content": '{"evidence":"e","answer":"a"}'}
+    content = '{"evidence":"e","answer":"Friday"}'
+    if "coffee_machine" in body.get("format", {}).get("properties", {}):
+        content = '{"coffee_machine":"Friday","fridge":"Monday"}'
+    message: dict[str, Any] = {"role": "assistant", "content": content}
     if "tools" in body:
-        message["tool_calls"] = [{"function": {"name": "look_up_schedule", "arguments": {}}}]
-    reason = "length" if body["options"]["num_predict"] < 10 else "stop"
-    response = _chat(message=message, done_reason=reason) | changes
-    return httpx.Response(200, json=response, headers=headers)
+        two = body["messages"][-1]["content"] == TWO_QUESTIONS.content
+        message["tool_calls"] = _tool_calls("coffee machine", *["fridge"] * two)
+    reason = "length" if small or body["options"]["num_predict"] < 10 else "stop"
+    return httpx.Response(200, json=_chat(message=message, done_reason=reason), headers=headers)
+
+
+def _tool_calls(*items: str, name: str = "look_up_schedule") -> list[dict[str, Any]]:
+    return [{"function": {"name": name, "arguments": {"item": item}}} for item in items]
 
 
 def test_the_recorder_writes_what_the_replay_needs(tmp_path: Path) -> None:
@@ -370,25 +340,64 @@ def test_the_recorder_writes_what_the_replay_needs(tmp_path: Path) -> None:
         keys = {"model", "context_tokens", "request", "body", "status", "response"}
         assert set(fixture) == keys
         assert "not for the file" not in path.read_text(encoding="utf-8")
-        _replay(path)
+        replay(path).check()
 
 
-def _cut_silently(request: httpx.Request) -> httpx.Response:
-    small = json.loads(request.content)["options"]["num_ctx"] == 2048
-    return httpx.Response(200, json=_chat()) if small else _fake_ollama(request)
+def test_the_recorder_writes_nothing_if_the_last_case_goes_wrong(tmp_path: Path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        known = json.loads(request.content)["model"] == "some:model"
+        return _fake_ollama(request) if known else httpx.Response(200, json=_chat())
 
-
-def _crash_on_a_long_prompt(request: httpx.Request) -> httpx.Response:
-    small = json.loads(request.content)["options"]["num_ctx"] == 2048
-    return httpx.Response(500, json={"error": "crash"}) if small else _fake_ollama(request)
-
-
-def _never_call_a_tool(request: httpx.Request) -> httpx.Response:
-    return _fake_ollama(request, message={"role": "assistant", "content": "look_up[ARGS]{}"})
-
-
-@pytest.mark.parametrize("handler", [_cut_silently, _crash_on_a_long_prompt, _never_call_a_tool])
-def test_the_recorder_writes_nothing_if_a_case_goes_wrong(tmp_path: Path, handler: Handler) -> None:
-    with pytest.raises((ProviderError, RuntimeError)):
+    with pytest.raises(RuntimeError):
         record("some:model", tmp_path, httpx.MockTransport(handler))
     assert list(tmp_path.iterdir()) == []
+
+
+def _said(content: str, calls: list[dict[str, Any]] | None = None, **changes: Any) -> Any:
+    message = {"role": "assistant", "content": content, "tool_calls": calls or []}
+    return httpx.Response(200, json=_chat(message=message, **changes))
+
+
+@pytest.mark.parametrize(
+    ("name", "response"),
+    [
+        ("answer", _said("")),
+        ("answer", _said("On Fri", done_reason="length")),
+        ("tool_call", _said("look_up_schedule[ARGS]{}")),
+        ("tool_call", _said("", _tool_calls("fridge"))),
+        ("tool_call", _said("", _tool_calls("coffee machine", name="search"))),
+        ("after_tool_result", _said("On Friday.")),
+        ("after_tool_result", _said('{"answer":"Friday"}')),
+        ("after_tool_result", _said('{"evidence":"e","answer":"Monday"}')),
+        ("two_tool_calls", _said("", _tool_calls("coffee machine"))),
+        ("two_tool_calls", _said("", _tool_calls("coffee machine", "coffee machine"))),
+        ("after_two_results", _said('{"coffee_machine":"Friday"}')),
+        ("after_two_results", _said('{"coffee_machine":"Monday","fridge":"Friday"}')),
+        ("after_two_results", _said('{"coffee_machine":"Friday","fridge":"Friday or Monday"}')),
+        ("after_two_results", _said('{"coffee_machine":"Friday or Monday","fridge":"Monday"}')),
+        ("truncated", _said("On Friday.")),
+        ("end_of_context", _said("Line 0", done_reason="stop")),
+        ("end_of_context", _said("Line 0", done_reason="length", eval_count=2000)),
+        ("too_long", _said("No job failed.")),  # cut without a sign
+        ("too_long", httpx.Response(500, json={"error": "crash"})),
+        ("unknown_model", _said("On Friday.")),
+    ],
+)
+def test_the_recorder_refuses_a_wrong_response(name: str, response: httpx.Response) -> None:
+    with pytest.raises((ProviderError, RuntimeError, ValueError, jsonschema.ValidationError)):
+        CASES[name].run(_provider(Server(response)))
+
+
+@pytest.mark.parametrize("key", ["request", "context_tokens", "body"])
+def test_a_replay_refuses_an_old_recording(tmp_path: Path, key: str) -> None:
+    record("some:model", tmp_path, httpx.MockTransport(_fake_ollama))
+    path = tmp_path / "some-model" / "answer.json"
+    fixture = json.loads(path.read_text(encoding="utf-8"))
+    if key == "context_tokens":  # as if recorded with another context size
+        fixture[key] = fixture["body"]["options"]["num_ctx"] = 4096
+    else:
+        fixture[key]["messages"] = []
+    path.write_text(json.dumps(fixture), encoding="utf-8")
+
+    with pytest.raises(AssertionError):
+        replay(path).check()

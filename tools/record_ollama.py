@@ -30,11 +30,14 @@ from grounded_docs.llm.base import (
 FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "ollama"
 AGENT_MODELS = ("qwen3.5:9b-q4_K_M", "ministral-3:14b-instruct-2512-q4_K_M")  # ADR-0004
 UNKNOWN_MODEL = "grounded-docs-no-such-model:latest"
-SMALL_CONTEXT = 2048
+SMALL_CONTEXT = 2048  # Ollama uses no smaller one, whatever the request says
 TOO_LONG = "status 400.*context"  # the error for a prompt over the context
 
 SYSTEM = Message(role="system", content="You help the staff of an office. Be brief.")
 QUESTION = Message(role="user", content="When is the coffee machine in the kitchen descaled?")
+TWO_QUESTIONS = Message(
+    role="user", content="When is the coffee machine descaled, and when is the fridge cleaned?"
+)
 # With `minimum`, `default` and nested `properties`, which `Client.chat` would drop.
 SCHEDULE_TOOL = ToolSpec(
     name="look_up_schedule",
@@ -57,11 +60,23 @@ ANSWER_SCHEMA: dict[str, Any] = {
     "required": ["evidence", "answer"],
     "additionalProperties": False,
 }
+TWO_ANSWERS_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"coffee_machine": {"type": "string"}, "fridge": {"type": "string"}},
+    "required": ["coffee_machine", "fridge"],
+    "additionalProperties": False,
+}
+
+
+def _log(lines: int) -> str:
+    return "".join(
+        f"Line {n}: the log rotation job finished without errors. " for n in range(lines)
+    )
 
 
 def long_conversation() -> tuple[Message, ...]:
     """Several long messages, together far over `SMALL_CONTEXT` tokens."""
-    log = "".join(f"Line {n}: the log rotation job finished without errors. " for n in range(70))
+    log = _log(70)
     turns = tuple(
         message
         for part in ("first", "second", "third")
@@ -73,9 +88,41 @@ def long_conversation() -> tuple[Message, ...]:
     return (SYSTEM, *turns, Message(role="user", content="Did any job fail?"))
 
 
-def _fits_the_schema(response: LLMResponse) -> bool:
-    jsonschema.validate(json.loads(response.message.content), ANSWER_SCHEMA)
-    return True
+def _lookups(*items: str) -> Message:
+    """An assistant message that looks up each of `items`."""
+    calls = tuple(ToolCall(name=SCHEDULE_TOOL.name, arguments={"item": item}) for item in items)
+    return Message(role="assistant", content="", tool_calls=calls)
+
+
+def _result(content: str) -> Message:
+    return Message(role="tool", content=content, tool_name=SCHEDULE_TOOL.name)
+
+
+def _calls(*items: str) -> Callable[[LLMResponse], bool]:
+    """One call for each of `items`, in this order."""
+
+    def good(response: LLMResponse) -> bool:
+        calls = response.message.tool_calls
+        return len(calls) == len(items) and all(
+            call.name == SCHEDULE_TOOL.name and item in str(call.arguments.get("item")).lower()
+            for call, item in zip(calls, items, strict=True)
+        )
+
+    return good
+
+
+def _answers(schema: dict[str, Any], **days: str) -> Callable[[LLMResponse], bool]:
+    """JSON that fits `schema` (raises if not), and each field in `days` names only its day."""
+
+    def good(response: LLMResponse) -> bool:
+        answer = json.loads(response.message.content)
+        jsonschema.validate(answer, schema)
+        return all(
+            [day for day in ("friday", "monday") if day in answer[field].lower()] == [expected]
+            for field, expected in days.items()
+        )
+
+    return good
 
 
 @dataclass(frozen=True)
@@ -112,32 +159,62 @@ CASES = {
             max_tokens=300,
             tools=(SCHEDULE_TOOL,),
         ),
-        good=lambda r: [call.name for call in r.message.tool_calls] == [SCHEDULE_TOOL.name],
+        good=_calls("coffee"),
     ),
     "after_tool_result": Case(
         LLMRequest(
             messages=(
                 QUESTION,
-                Message(
-                    role="assistant",
-                    content="",
-                    tool_calls=(
-                        ToolCall(name=SCHEDULE_TOOL.name, arguments={"item": "coffee machine"}),
-                    ),
-                ),
-                Message(
-                    role="tool",
-                    content="The coffee machine is descaled on Friday afternoon.",
-                    tool_name=SCHEDULE_TOOL.name,
-                ),
+                _lookups("coffee machine"),
+                _result("The coffee machine is descaled on Friday afternoon."),
             ),
             max_tokens=300,
             output_schema=ANSWER_SCHEMA,
         ),
-        good=_fits_the_schema,
+        good=_answers(ANSWER_SCHEMA, answer="friday"),
+    ),
+    "two_tool_calls": Case(
+        LLMRequest(
+            messages=(
+                Message(
+                    role="system",
+                    content="Look up the schedule before you answer. Look up each item with a call "
+                    "of its own, all in one turn.",
+                ),
+                TWO_QUESTIONS,
+            ),
+            max_tokens=300,
+            tools=(SCHEDULE_TOOL,),
+        ),
+        good=_calls("coffee", "fridge"),
+    ),
+    "after_two_results": Case(
+        LLMRequest(
+            messages=(
+                TWO_QUESTIONS,
+                _lookups("coffee machine", "fridge"),
+                _result("The coffee machine is descaled on Friday."),
+                _result("The fridge is cleaned on Monday."),
+            ),
+            max_tokens=300,
+            output_schema=TWO_ANSWERS_SCHEMA,
+        ),
+        good=_answers(TWO_ANSWERS_SCHEMA, coffee_machine="friday", fridge="monday"),
     ),
     "truncated": Case(
         LLMRequest(messages=(SYSTEM, QUESTION), max_tokens=3), good=lambda r: r.truncated
+    ),
+    # The prompt leaves room for only a part of the copy, and `max_tokens` is far away.
+    "end_of_context": Case(
+        LLMRequest(
+            messages=(
+                Message(role="system", content="Repeat the text of the user word for word."),
+                Message(role="user", content=_log(130)),
+            ),
+            max_tokens=2000,
+        ),
+        context_tokens=SMALL_CONTEXT,
+        good=lambda r: r.truncated and r.usage.output_tokens < 2000,
     ),
     "too_long": Case(
         LLMRequest(messages=long_conversation(), max_tokens=100),

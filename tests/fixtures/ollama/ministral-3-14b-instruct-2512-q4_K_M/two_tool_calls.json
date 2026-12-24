@@ -1,0 +1,144 @@
+{
+  "model": "ministral-3:14b-instruct-2512-q4_K_M",
+  "context_tokens": 8192,
+  "request": {
+    "messages": [
+      {
+        "role": "system",
+        "content": "Look up the schedule before you answer. Look up each item with a call of its own, all in one turn.",
+        "tool_calls": [],
+        "tool_name": null
+      },
+      {
+        "role": "user",
+        "content": "When is the coffee machine descaled, and when is the fridge cleaned?",
+        "tool_calls": [],
+        "tool_name": null
+      }
+    ],
+    "max_tokens": 300,
+    "tools": [
+      {
+        "name": "look_up_schedule",
+        "description": "Looks up the cleaning schedule of the office kitchen.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "item": {
+              "type": "string",
+              "description": "What is cleaned."
+            },
+            "options": {
+              "type": "object",
+              "properties": {
+                "max_entries": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 3
+                }
+              }
+            }
+          },
+          "required": [
+            "item"
+          ]
+        }
+      }
+    ],
+    "output_schema": null
+  },
+  "body": {
+    "model": "ministral-3:14b-instruct-2512-q4_K_M",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Look up the schedule before you answer. Look up each item with a call of its own, all in one turn."
+      },
+      {
+        "role": "user",
+        "content": "When is the coffee machine descaled, and when is the fridge cleaned?"
+      }
+    ],
+    "stream": false,
+    "think": false,
+    "truncate": false,
+    "options": {
+      "temperature": 0,
+      "seed": 1,
+      "presence_penalty": 0,
+      "num_ctx": 8192,
+      "num_predict": 300
+    },
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "look_up_schedule",
+          "description": "Looks up the cleaning schedule of the office kitchen.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "item": {
+                "type": "string",
+                "description": "What is cleaned."
+              },
+              "options": {
+                "type": "object",
+                "properties": {
+                  "max_entries": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "default": 3
+                  }
+                }
+              }
+            },
+            "required": [
+              "item"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "status": 200,
+  "response": {
+    "model": "ministral-3:14b-instruct-2512-q4_K_M",
+    "created_at": "2026-12-24T21:02:51.617182Z",
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_jgz8h86w",
+          "function": {
+            "index": 0,
+            "name": "look_up_schedule",
+            "arguments": {
+              "item": "coffee machine descaling"
+            }
+          }
+        },
+        {
+          "id": "call_alj6jlej",
+          "function": {
+            "index": 1,
+            "name": "look_up_schedule",
+            "arguments": {
+              "item": "fridge cleaning"
+            }
+          }
+        }
+      ]
+    },
+    "done": true,
+    "done_reason": "stop",
+    "total_duration": 2478335125,
+    "load_duration": 658542,
+    "prompt_eval_count": 129,
+    "prompt_eval_cached_count": 2,
+    "prompt_eval_duration": 636933000,
+    "eval_count": 31,
+    "eval_duration": 1831735000
+  }
+}
