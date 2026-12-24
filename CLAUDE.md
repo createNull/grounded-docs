@@ -21,6 +21,7 @@ The task list lives in `PLAN.md` (local only, not committed). Start every sessio
 | `make corpus` | Rebuild the synthetic corpus PDFs (dev only) |
 | `make eval-smoke` / `make eval-full` | Run evals on local models (token- and time-capped) |
 | `make eval-estimate` | Project the run time of a full eval run |
+| `make eval-retrieval` | Compare the retrieval configurations; writes `eval/reports/` (needs `make migrate` and the embedding model) |
 
 ## Architecture boundaries
 

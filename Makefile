@@ -1,4 +1,4 @@
-.PHONY: setup lint fmt type test test-int arch corpus eval-smoke eval-full eval-estimate up down migrate
+.PHONY: setup lint fmt type test test-int arch corpus eval-smoke eval-full eval-estimate eval-retrieval up down migrate
 
 setup:
 	uv sync
@@ -39,6 +39,9 @@ corpus:
 	uv run python -m tools.corpus.changes
 	uv run python -m tools.corpus.stats
 	DYLD_FALLBACK_LIBRARY_PATH="$(shell brew --prefix 2>/dev/null)/lib" uv run python -m tools.corpus.render
+
+eval-retrieval:
+	uv run python -m tools.corpus.retrieval_eval
 
 eval-smoke eval-full eval-estimate:
 	@echo "$@: not implemented" >&2
