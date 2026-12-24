@@ -7,8 +7,13 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "alembic>=1.20.1",
     "pdfplumber>=0.11.11",
+    "pgvector>=0.5.1",
+    "psycopg[binary]>=3.3.9",
     "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "sqlalchemy>=2.1.10",
 ]
 
 [build-system]
@@ -21,7 +26,6 @@ dev = [
     "jinja2>=3.1.6",
     "mypy>=2.4.1",
     "pre-commit>=4.7.0",
-    "psycopg[binary]>=3.3.9",
     "pypandoc-binary>=1.17",
     "pytest>=9.2.0",
     "pyyaml>=6.0.4",
@@ -141,3 +145,6 @@ source_modules = [
     "grounded_docs.evals",
 ]
 forbidden_modules = ["grounded_docs.api"]
+
+[tool.alembic]
+script_location = "%(here)s/src/grounded_docs/store/migrations"

@@ -7,6 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 BLOCK_SEPARATOR = "\n\n"
 
+Strategy = Literal["fixed", "section"]
+
 
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True, str_min_length=1)
@@ -44,4 +46,24 @@ class Document(_Strict):
         counts = Counter(section.section_id for section in self.sections)
         if repeated := sorted(i for i, n in counts.items() if n > 1):
             raise ValueError(f"section IDs are not unique: {repeated}")
+        return self
+
+
+class Chunk(_Strict):
+    """A piece of one section, as it is searched for. One strategy makes all chunks of a set."""
+
+    id: str  # unique across versions and strategies; sorts as text, so zero-pad any counter
+    doc_version: str
+    section_id: str
+    heading_path: tuple[str, ...] = Field(min_length=1)
+    page_start: int = Field(ge=1)
+    page_end: int
+    strategy: Strategy
+    text: str
+    hidden_suspect: bool
+
+    @model_validator(mode="after")
+    def _pages_are_in_order(self) -> Self:
+        if self.page_end < self.page_start:
+            raise ValueError(f"page_end {self.page_end} is before page_start {self.page_start}")
         return self
