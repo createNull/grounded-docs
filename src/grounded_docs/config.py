@@ -35,6 +35,16 @@ class RetrievalSettings(BaseSettings):
     retrieval: SearchMode = "hybrid"
 
 
+class AgentSettings(BaseSettings):
+    """GDOCS_AGENT_MODEL; docs/adr/0004-local-models.md has the default."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="GDOCS_", env_file=".env", env_ignore_empty=True, extra="ignore"
+    )
+
+    agent_model: str = "qwen3.5:9b-q4_K_M"
+
+
 class BudgetSettings(BaseSettings):
     """GDOCS_MAX_TOKENS and GDOCS_MAX_SECONDS, per run (one question). The defaults are first
     guesses until T4.7 measures real runs."""

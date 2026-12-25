@@ -3,7 +3,12 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from grounded_docs.config import BudgetSettings, DatabaseSettings, RetrievalSettings
+from grounded_docs.config import (
+    AgentSettings,
+    BudgetSettings,
+    DatabaseSettings,
+    RetrievalSettings,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -12,7 +17,7 @@ def clean_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     for name in ("USER", "PASSWORD", "DB", "HOST", "PORT"):
         monkeypatch.delenv(f"POSTGRES_{name}", raising=False)
-    for name in ("CHUNKER", "RETRIEVAL", "MAX_TOKENS", "MAX_SECONDS"):
+    for name in ("AGENT_MODEL", "CHUNKER", "RETRIEVAL", "MAX_TOKENS", "MAX_SECONDS"):
         monkeypatch.delenv(f"GDOCS_{name}", raising=False)
 
 
@@ -73,6 +78,19 @@ def test_an_unknown_retrieval_value_is_an_error(monkeypatch: pytest.MonkeyPatch,
     monkeypatch.setenv(name, "other")
     with pytest.raises(ValidationError):
         RetrievalSettings()
+
+
+def test_agent_model_defaults_also_for_blank_values() -> None:
+    assert AgentSettings().model_dump() == {"agent_model": "qwen3.5:9b-q4_K_M"}
+    write_env("GDOCS_AGENT_MODEL=", "POSTGRES_USER=u")
+    assert AgentSettings().model_dump() == {"agent_model": "qwen3.5:9b-q4_K_M"}
+
+
+def test_agent_model_is_set_by_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    write_env("GDOCS_AGENT_MODEL=file-model")
+    assert AgentSettings().agent_model == "file-model"
+    monkeypatch.setenv("GDOCS_AGENT_MODEL", "env-model")
+    assert AgentSettings().agent_model == "env-model"
 
 
 def test_budget_defaults_also_for_blank_values() -> None:
