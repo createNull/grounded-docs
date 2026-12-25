@@ -10,12 +10,14 @@ from typer.testing import CliRunner
 from grounded_docs import cli
 from grounded_docs.agent.loop import AnswerError, QuestionError, VersionError
 from grounded_docs.cli import _answer_text, _shown, app
-from grounded_docs.domain.answer import Answer, Citation, Claim
+from grounded_docs.domain.answer import Answer, Citation, Claim, Validation
 from grounded_docs.domain.document import Chunk, ScoredChunk
 from grounded_docs.domain.usage import Usage
 from grounded_docs.llm.base import LLMRequest, Message, ProviderError
 from grounded_docs.llm.budget import Budget, BudgetExceededError
 from grounded_docs.retrieval.embedder import MODEL_ID
+from grounded_docs.validate.entailment import Validator
+from grounded_docs.validate.evidence import Evidence
 from tests.fakes import FakeEmbedder, FakeProvider, reply
 
 
@@ -265,6 +267,29 @@ def test_text_of_the_model_and_the_documents_cannot_pass_for_our_lines() -> None
     ]
 
 
+@pytest.mark.parametrize(
+    ("dropped", "line"),
+    [
+        (0, ""),
+        (1, "1 claim was dropped, because it could not be confirmed.\n\n"),
+        (2, "2 claims were dropped, because they could not be confirmed.\n\n"),
+    ],
+)
+def test_the_layout_says_how_many_claims_were_dropped(dropped: int, line: str) -> None:
+    validation = Validation(model_id="small", prompt="validator.v1.md", dropped_claims=dropped)
+    answered = _answered("A.", "Ferns grow.", _citation("garden/ferns", 2, "Ferns grow."))
+    cost = "1234 input and 56 output tokens, 28.1 s, qwen3.5:9b-q4_K_M"
+
+    assert _answer_text(answered.model_copy(update={"validation": validation})) == (
+        "status: answered\n\nanswer:\n   | A.\n\n1. Ferns grow.\n"
+        f"   v1, page 2, garden/ferns\n   | Ferns grow.\n\n{line}{cost}"
+    )
+    none_left = _not_in_docs().model_copy(update={"validation": validation})
+    assert _answer_text(none_left) == (
+        f"status: not_in_docs\n\nanswer:\n   | The docs do not say.\n\n{line}{cost}"
+    )
+
+
 def _words(output: str) -> str:
     plain = re.sub(r"\x1b\[[0-9;]*m", "", output).replace("\u2502", " ")
     return " ".join(plain.split())
@@ -275,13 +300,15 @@ def ask_wiring(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
     """Replaces the model, the embedder, the tools and the answer; records what the command
     gives them. `seen["answer"]` may be replaced by a test."""
     monkeypatch.chdir(tmp_path)
-    for name in ("AGENT_MODEL", "CHUNKER", "RETRIEVAL", "MAX_TOKENS", "MAX_SECONDS"):
+    switches = ("AGENT_MODEL", "CHUNKER", "RETRIEVAL", "MAX_TOKENS", "MAX_SECONDS")
+    for name in (*switches, "VALIDATOR", "VALIDATOR_MODEL", "VALIDATOR_PROMPT"):
         monkeypatch.delenv(f"GDOCS_{name}", raising=False)
     seen: dict[str, Any] = {}
 
     class RecordingBudget(Budget):
         def __init__(self, max_tokens: int, max_seconds: float) -> None:
             seen["caps"] = (max_tokens, max_seconds)
+            seen["budget"] = self
             super().__init__(max_tokens, max_seconds)
 
     class FakeTools:
@@ -290,7 +317,8 @@ def ask_wiring(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
             self.embedder = embedder
 
     def make_provider(model_id: str) -> FakeProvider:
-        seen["model"] = model_id
+        seen.setdefault("model", model_id)  # the agent model is made first
+        seen.setdefault("models", []).append(model_id)
         return FakeProvider([reply("ok")], model_id=model_id)
 
     def make_embedder(
@@ -299,8 +327,11 @@ def ask_wiring(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
         seen["embedding model"] = model_id
         return FakeEmbedder(model_id, on_tokens)
 
-    def answer(question: str, version: str, *, provider: Any, documents: Any) -> Answer:
+    def answer(
+        question: str, version: str, *, provider: Any, documents: Any, validator: Any
+    ) -> Answer:
         seen["question"], seen["version"] = question, version
+        seen["validator"] = validator
         documents.embedder.embed(["one two three"])  # three tokens of the embedder
         request = LLMRequest(messages=(Message(role="user", content=question),), max_tokens=10)
         provider.generate(request)
@@ -359,6 +390,60 @@ def test_ask_caps_come_from_the_environment(
 
     assert result.exit_code == 0, result.output
     assert ask_wiring["caps"] == (500, 90)
+
+
+def test_the_validator_is_off_by_the_environment(
+    ask_wiring: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GDOCS_VALIDATOR", "off")
+
+    result = CliRunner().invoke(app, ["ask", "Is it?", "--version", "v1"])
+
+    assert result.exit_code == 0, result.output
+    assert ask_wiring["validator"] is None
+    assert ask_wiring["models"] == ["qwen3.5:9b-q4_K_M"]
+
+
+def test_a_validator_prompt_that_does_not_exist(
+    ask_wiring: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GDOCS_VALIDATOR_PROMPT", "validator.v999.md")
+
+    result = CliRunner().invoke(app, ["ask", "Is it?", "--version", "v1"])
+
+    assert result.exit_code == 1
+    assert result.output == "error: there is no prompt validator.v999.md\n"
+
+
+def test_the_validator_gets_its_model_its_prompt_and_the_budget_of_the_run(
+    ask_wiring: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GDOCS_VALIDATOR_MODEL", "small-model")
+    monkeypatch.setenv("GDOCS_VALIDATOR_PROMPT", "validator.v7.md")
+    monkeypatch.setenv("GDOCS_MAX_TOKENS", "3000")
+    loaded: list[str] = []
+
+    def load(name: str) -> str:
+        loaded.append(name)
+        return "prompt"
+
+    monkeypatch.setattr(cli, "load_validator_prompt", load)
+
+    def answer(*args: object, validator: Validator, **kwargs: object) -> Answer:
+        assert (validator.model_id, validator.prompt_name) == ("small-model", "validator.v7.md")
+        assert loaded == ["validator.v7.md"]
+        evidence = Evidence(heading_path=("Garden",), header=None, text="Ferns grow.")
+        validator.judge("Ferns grow.", [evidence])  # 15 tokens of the shared budget
+        ask_wiring["budget"].check(3000 - 15)
+        with pytest.raises(BudgetExceededError, match="15 used"):
+            ask_wiring["budget"].check(3000 - 14)
+        return _not_in_docs()
+
+    ask_wiring["answer"] = answer
+    result = CliRunner().invoke(app, ["ask", "Is it?", "--version", "v1"])
+
+    assert result.exit_code == 0, result.output
+    assert ask_wiring["models"] == ["qwen3.5:9b-q4_K_M", "small-model"]
 
 
 def test_tokens_of_the_embedder_count_in_the_token_cap(

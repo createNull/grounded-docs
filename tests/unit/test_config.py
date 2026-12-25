@@ -8,6 +8,7 @@ from grounded_docs.config import (
     BudgetSettings,
     DatabaseSettings,
     RetrievalSettings,
+    ValidatorSettings,
 )
 
 
@@ -17,7 +18,8 @@ def clean_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     for name in ("USER", "PASSWORD", "DB", "HOST", "PORT"):
         monkeypatch.delenv(f"POSTGRES_{name}", raising=False)
-    for name in ("AGENT_MODEL", "CHUNKER", "RETRIEVAL", "MAX_TOKENS", "MAX_SECONDS"):
+    switches = ("AGENT_MODEL", "CHUNKER", "RETRIEVAL", "MAX_TOKENS", "MAX_SECONDS")
+    for name in (*switches, "VALIDATOR", "VALIDATOR_MODEL", "VALIDATOR_PROMPT"):
         monkeypatch.delenv(f"GDOCS_{name}", raising=False)
 
 
@@ -114,3 +116,31 @@ def test_a_budget_cap_must_be_a_positive_number(
     monkeypatch.setenv(name, value)
     with pytest.raises(ValidationError):
         BudgetSettings()
+
+
+def test_validator_defaults_also_for_blank_values() -> None:
+    defaults = {
+        "validator": True,
+        "validator_model": "qwen3.5:2b-q4_K_M",
+        "validator_prompt": "validator.v1.md",
+    }
+    assert ValidatorSettings().model_dump() == defaults
+    write_env("GDOCS_VALIDATOR=", "GDOCS_VALIDATOR_MODEL=", "GDOCS_VALIDATOR_PROMPT=")
+    assert ValidatorSettings().model_dump() == defaults
+
+
+def test_validator_is_set_by_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    write_env("GDOCS_VALIDATOR=off", "GDOCS_VALIDATOR_MODEL=file-model")
+    monkeypatch.setenv("GDOCS_VALIDATOR_PROMPT", "validator.v12.md")
+    assert ValidatorSettings().model_dump() == {
+        "validator": False,
+        "validator_model": "file-model",
+        "validator_prompt": "validator.v12.md",
+    }
+
+
+@pytest.mark.parametrize("name", ["system.v1.md", "../validator.v1.md", "validator.v.md", "x"])
+def test_only_a_validator_prompt_can_be_named(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    monkeypatch.setenv("GDOCS_VALIDATOR_PROMPT", name)
+    with pytest.raises(ValidationError):
+        ValidatorSettings()

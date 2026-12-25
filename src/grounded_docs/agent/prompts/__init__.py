@@ -24,3 +24,8 @@ def load_prompts(version: str) -> Prompts:
         answer=_read("answer", version),
         repair=_read("repair", version),
     )
+
+
+def load_validator_prompt(name: str) -> str:
+    """A prompt of its own, with a version of its own. Fields: passage, claim."""
+    return files(__name__).joinpath(name).read_text(encoding="utf-8")

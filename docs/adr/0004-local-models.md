@@ -77,6 +77,7 @@ Cons:
 
 - It refused several true claims. The prompt is a first draft and some claims are worded badly
   ("at most 50" against "is 50"), so the validator task has to tune the prompt and measure again.
+  T5.1 wrote another prompt, `agent/prompts/validator.v1.md`; the scores here are not from it.
 - The same family as the default agent, so they may share blind spots.
 - Not an option as an agent: it missed most contradictions.
 

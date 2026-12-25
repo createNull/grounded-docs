@@ -4,9 +4,12 @@ import httpx
 import pytest
 from pydantic import BaseModel, ConfigDict
 
+from grounded_docs.agent.prompts import load_validator_prompt
 from grounded_docs.llm.adapters.ollama import OllamaProvider, _as_text
 from grounded_docs.llm.base import LLMRequest, Message, ProviderError
-from grounded_docs.llm.budget import max_input_tokens
+from grounded_docs.llm.budget import Budget, BudgetGuard, max_input_tokens
+from grounded_docs.validate.entailment import Validator
+from grounded_docs.validate.evidence import Evidence
 from tools.record_ollama import (
     AGENT_MODELS,
     ANSWER_SCHEMA,
@@ -117,3 +120,19 @@ def test_no_text_of_a_message_is_a_control_token(name: str) -> None:
 
     sample = sorted(special)[:20]
     assert tokens("".join(sample)) - tokens("") > 2 * len(sample)
+
+
+def test_the_validator_accepts_a_paraphrase_and_refuses_another_thing() -> None:
+    budget = Budget(max_tokens=20_000, max_seconds=300)
+    name = "validator.v1.md"
+    provider = BudgetGuard(OllamaProvider(VALIDATOR_MODEL), budget)
+    validator = Validator(provider, load_validator_prompt(name), name)
+    passage = Evidence(
+        heading_path=("Garden", "Ferns"), header=None, text="Water the ferns every Sunday."
+    )
+
+    paraphrase, _ = validator.judge("Ferns are watered each Sunday.", [passage])
+    other_thing, _ = validator.judge("Roses are watered each Sunday.", [passage])
+
+    assert paraphrase.supported
+    assert not other_thing.supported

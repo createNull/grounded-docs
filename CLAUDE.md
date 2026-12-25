@@ -19,7 +19,7 @@ The task list lives in `PLAN.md` (local only, not committed). Start every sessio
 | `uv run gdocs ingest PATH --version v1` | Store a PDF as one documentation version (needs `make migrate`) |
 | `uv run gdocs index --version v1` | Chunk an ingested version and embed the chunks (needs Ollama and `ollama pull nomic-embed-text:v1.5`) |
 | `uv run gdocs search "QUERY" --version v1` | Print the chunks of an indexed version that match a query best (needs Ollama, except with `--mode keyword`) |
-| `uv run gdocs ask "QUESTION" --version v1` | Answer a question from an indexed version, with checked citations (needs Ollama and the agent model of `docs/adr/0004-local-models.md`, or `--model NAME`) |
+| `uv run gdocs ask "QUESTION" --version v1` | Answer a question from an indexed version, with checked claims and citations (needs Ollama and the agent and validator models of `docs/adr/0004-local-models.md`; `--model NAME` takes another agent) |
 | `make corpus` | Rebuild the synthetic corpus PDFs (dev only) |
 | `make eval-smoke` / `make eval-full` | Run evals on local models (token- and time-capped) |
 | `make eval-estimate` | Project the run time of a full eval run |
@@ -48,7 +48,7 @@ Package map: `domain/` (typed models) · `ingest/` (PDF to sections, no LLM) · 
 7. **Evals are not unit tests.** Tune prompts only on non-holdout questions. Holdout questions (`holdout: true`) stay untouched until release. Bump the prompt version file whenever a prompt changes.
 8. **Tests.** Every behavior change ships with a test. Markers: `unit` (default), `integration` (needs DB), `live` (needs the local model runtime, run manually), `eval`.
 9. **Scope.** Touch only the files the task names. If the task needs more, stop and report.
-10. **Runtime switches** are environment variables prefixed `GDOCS_`, defined in `config.py` (for example `GDOCS_MAX_TOKENS`, `GDOCS_CHUNKER`, `GDOCS_RETRIEVAL`, `GDOCS_VALIDATOR`, `GDOCS_VALIDATOR_PROMPT`).
+10. **Runtime switches** are environment variables prefixed `GDOCS_`, defined in `config.py` (for example `GDOCS_MAX_TOKENS`, `GDOCS_CHUNKER`, `GDOCS_RETRIEVAL`, `GDOCS_VALIDATOR`, `GDOCS_VALIDATOR_MODEL`, `GDOCS_VALIDATOR_PROMPT`).
 11. **Numbers in README and docs** come from scripts reading eval reports. Never type a result by hand.
 12. **Done** means: `make lint type test arch` pass, the task's Done-when commands pass, and the PR description says what changed, why, which docs were used, and what is uncertain.
 

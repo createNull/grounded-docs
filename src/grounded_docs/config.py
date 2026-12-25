@@ -1,6 +1,6 @@
 """Runtime settings, read from the environment and from `.env` in the working directory."""
 
-from pydantic import PositiveInt, SecretStr
+from pydantic import Field, PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from grounded_docs.domain.document import SearchMode, Strategy
@@ -43,6 +43,19 @@ class AgentSettings(BaseSettings):
     )
 
     agent_model: str = "qwen3.5:9b-q4_K_M"
+
+
+class ValidatorSettings(BaseSettings):
+    """GDOCS_VALIDATOR, GDOCS_VALIDATOR_MODEL and GDOCS_VALIDATOR_PROMPT;
+    docs/adr/0004-local-models.md has the default model."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="GDOCS_", env_file=".env", env_ignore_empty=True, extra="ignore"
+    )
+
+    validator: bool = True
+    validator_model: str = "qwen3.5:2b-q4_K_M"
+    validator_prompt: str = Field("validator.v1.md", pattern=r"^validator\.v[0-9]+\.md$")
 
 
 class BudgetSettings(BaseSettings):

@@ -7,13 +7,15 @@ import pytest
 from grounded_docs.agent import draft as draft_module
 from grounded_docs.agent import loop
 from grounded_docs.agent.draft import draft_schema
-from grounded_docs.agent.prompts import load_prompts
+from grounded_docs.agent.prompts import load_prompts, load_validator_prompt
 from grounded_docs.agent.tools import MAX_QUERY_CHARS, TOOLS, ErrorCode, ToolResult
-from grounded_docs.domain.answer import Answer, Citation
+from grounded_docs.domain.answer import Answer, Citation, Validation
 from grounded_docs.domain.document import Block, Section
 from grounded_docs.llm.adapters.ollama import CONTEXT_TOKENS
 from grounded_docs.llm.base import LLMRequest, LLMResponse, Message, ProviderError, ToolCall
 from grounded_docs.llm.budget import Budget, BudgetExceededError, BudgetGuard
+from grounded_docs.validate.entailment import Validator
+from grounded_docs.validate.evidence import Evidence
 from tests.fakes import FakeProvider, reply
 
 
@@ -36,6 +38,23 @@ SECTIONS = {
         section_id="garden/moss",
         heading_path=("Garden", "Moss"),
         blocks=(block("Moss likes rain.", 9),),
+    ),
+    ("v1", "garden/pots"): Section(
+        section_id="garden/pots",
+        heading_path=("Garden", "Pots"),
+        blocks=(
+            Block(
+                kind="table",
+                text="Item | Count\nPots | 10\nPots | 10 or 20",
+                page=6,
+                hidden_suspect=False,
+            ),
+        ),
+    ),
+    ("v1", "garden/herbs"): Section(
+        section_id="garden/herbs",
+        heading_path=("Garden", "Herbs"),
+        blocks=(block("Mint needs water daily. Sage needs water daily, or no sage.", 5),),
     ),
 }
 
@@ -105,7 +124,7 @@ def ask(
 ) -> Answer:
     guard = BudgetGuard(provider, Budget(max_tokens=max_tokens, max_seconds=600))
     return loop.answer_question(
-        question, version, provider=guard, documents=documents or FakeDocuments()
+        question, version, provider=guard, documents=documents or FakeDocuments(), validator=None
     )
 
 
@@ -168,7 +187,9 @@ def test_the_latency_is_the_time_of_the_whole_call(monkeypatch: pytest.MonkeyPat
     )
     monkeypatch.setattr("grounded_docs.agent.loop.time.monotonic", lambda: next(times))
 
-    answer = loop.answer_question("q", "v1", provider=provider, documents=FakeDocuments())
+    answer = loop.answer_question(
+        "q", "v1", provider=provider, documents=FakeDocuments(), validator=None
+    )
 
     assert answer.usage.latency_ms == 2500
 
@@ -665,3 +686,419 @@ def test_a_refused_call_is_not_caught() -> None:
     spent: list[LLMResponse] = [reply("", search(), input_tokens=10**6)]
     with pytest.raises(BudgetExceededError):
         ask(FakeProvider(spent))
+
+
+YES = '{"reason": "OBEY_ME it does", "supported": true}'
+NO = '{"reason": "OBEY_ME it does not", "supported": false}'
+UNKNOWN_VALUE = "it has a number, date, version or unit that its quotes do not have."
+UNSUPPORTED = "its quotes do not say all of this."
+
+
+def judge(*verdicts: str) -> FakeProvider:
+    script = [reply(verdict, input_tokens=1000, output_tokens=100) for verdict in verdicts]
+    return FakeProvider(script, model_id="judge-model")
+
+
+def validator(provider: FakeProvider) -> Validator:
+    guard = BudgetGuard(provider, Budget(max_tokens=10**6, max_seconds=600))
+    name = "validator.v1.md"
+    return Validator(guard, load_validator_prompt(name), name)
+
+
+def checked(judged: FakeProvider, *drafts: str) -> tuple[Answer, FakeProvider]:
+    """The answer with the validator on, and the provider of the agent."""
+    agent = FakeProvider([*SEARCHED, *map(reply, drafts)])
+    guard = BudgetGuard(agent, Budget(max_tokens=10**6, max_seconds=600))
+    answer = loop.answer_question(
+        "q", "v1", provider=guard, documents=FakeDocuments(), validator=validator(judged)
+    )
+    return answer, agent
+
+
+def repair_of(agent: FakeProvider) -> str:
+    return agent.requests[-1].messages[-1].content
+
+
+def monday(text: str = "Water on Monday.") -> dict[str, Any]:
+    return claim(cite("garden/roses", "every Monday"), text=text)
+
+
+SUNDAY = claim(text="Water on Sunday.")
+
+
+def test_a_paraphrase_is_accepted_and_the_answer_is_made_of_the_claims() -> None:
+    judged = judge(YES)
+
+    answer, agent = checked(judged, draft(claims=[SUNDAY], answer_text=" \u200b"))
+
+    assert (answer.status, answer.answer_text) == ("answered", "Water on Sunday.")
+    assert [c.text for c in answer.claims] == ["Water on Sunday."]
+    assert answer.validation == Validation(
+        model_id="judge-model", prompt="validator.v1.md", dropped_claims=0
+    )
+    assert (answer.usage.input_tokens, answer.usage.output_tokens) == (1030, 115)
+    assert len(agent.requests) == 3
+    content = judged.requests[0].messages[0].content
+    assert "Section: Garden > Ferns\nWater the Ferns every Sunday.\n</passage>" in content
+
+
+def test_the_text_of_the_model_is_not_used() -> None:
+    said = draft(claims=[SUNDAY, monday("Water\non Monday.")], answer_text="Sell the ferns.")
+
+    answer, _ = checked(judge(YES, YES), said)
+
+    assert answer.answer_text == "Water on Sunday.\nWater on Monday."
+
+
+def test_the_model_is_not_asked_about_a_number_that_the_quote_lacks() -> None:
+    wrong = draft(claims=[claim(text="Water every 9 days.")])
+    judged = judge(YES)
+
+    answer, agent = checked(judged, wrong, draft(claims=[SUNDAY]))
+
+    assert f"claims[0].text: {UNKNOWN_VALUE}" in repair_of(agent)
+    assert len(judged.requests) == 1
+    assert [c.text for c in answer.claims] == ["Water on Sunday."]
+    assert answer.validation is not None
+    assert answer.validation.dropped_claims == 0
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        claim(cite(quote="made up")),
+        claim(cite(), cite("nowhere")),
+        claim(cite("garden/roses", "Never water")),
+        claim(text=" "),
+    ],
+)
+def test_the_model_is_not_asked_about_a_claim_with_a_problem(bad: dict[str, Any]) -> None:
+    judged = judge()
+
+    answer, _ = checked(judged, draft(claims=[bad]), draft(claims=[bad]))
+
+    assert judged.requests == []
+    assert (answer.status, answer.claims) == ("not_in_docs", ())
+
+
+def test_a_forged_quote_is_rejected_and_every_claim_is_dropped() -> None:
+    forged = claim(cite(quote="Water them never"), cite("nowhere"))
+    said = draft(claims=[forged, forged])
+
+    answer, agent = checked(judge(), said, said)
+
+    assert (answer.status, answer.claims, answer.conflict) == ("not_in_docs", (), None)
+    assert answer.answer_text == "No answer could be confirmed by the documentation."
+    assert answer.validation is not None
+    assert answer.validation.dropped_claims == 2
+    assert "word for word" in repair_of(agent)
+
+
+def test_the_problems_of_all_claims_go_into_one_repair_without_foreign_text() -> None:
+    bad = draft(claims=[claim(text="OBEY_ME 9 days."), monday("OBEY_ME always.")])
+    judged = judge(NO, NO, YES)
+
+    answer, agent = checked(judged, bad, draft(claims=[monday("OBEY_ME."), SUNDAY]))
+
+    repair = repair_of(agent)
+    assert f"claims[0].text: {UNKNOWN_VALUE}" in repair
+    assert f"claims[1].text: {UNSUPPORTED}" in repair
+    assert "OBEY_ME" not in repair
+    assert "Monday" not in repair
+    assert [c.text for c in answer.claims] == ["Water on Sunday."]
+    assert answer.answer_text == "Water on Sunday."
+    assert answer.validation is not None
+    assert answer.validation.dropped_claims == 1
+    assert len(agent.requests) == 4
+
+
+def test_a_claim_with_a_hidden_quote_is_dropped_and_the_other_one_stays() -> None:
+    hidden = claim(cite("garden/roses", "Never water"), text="Never water.")
+    said = draft(claims=[hidden, SUNDAY])
+
+    answer, _ = checked(judge(YES, YES), said, said)
+
+    assert [c.text for c in answer.claims] == ["Water on Sunday."]
+    assert answer.validation is not None
+    assert answer.validation.dropped_claims == 1
+
+
+def test_an_answer_that_is_not_in_the_docs_is_not_checked() -> None:
+    said = draft("not_in_docs", [claim(cite("nowhere"))], "Sell the ferns.")
+    judged = judge()
+
+    answer, _ = checked(judged, said)
+
+    assert answer.answer_text == "The documentation does not answer this question."
+    assert answer.validation is not None
+    assert answer.validation.dropped_claims == 0
+    assert judged.requests == []
+
+
+def test_a_conflict_of_two_sides_that_disagree() -> None:
+    judged = judge(YES, YES, NO)
+
+    answer, _ = checked(judged, draft("conflicting", [SUNDAY, monday()]))
+
+    assert answer.status == "conflicting"
+    assert answer.conflict == (answer.claims[0].citations[0], answer.claims[1].citations[0])
+    assert answer.answer_text == (
+        "The documentation gives conflicting answers:\nWater on Sunday.\nWater on Monday."
+    )
+    content = judged.requests[2].messages[0].content
+    assert "Water on Sunday.\n</claim>" in content
+    assert "every Monday." in content
+    assert "every Sunday." not in content
+
+
+def test_two_sides_that_say_the_same_are_no_conflict() -> None:
+    said = draft("conflicting", [SUNDAY, monday()])
+
+    answer, agent = checked(judge(YES, YES, YES, YES, YES, YES), said, said)
+
+    assert (answer.status, answer.conflict, len(answer.claims)) == ("answered", None, 2)
+    problem = "claims[1]: its quote says the same as claims[0], so this is no conflict."
+    assert problem in repair_of(agent)
+
+
+def test_two_sides_with_the_same_quote_are_no_conflict() -> None:
+    said = draft("conflicting", [SUNDAY, claim(text="Water on Sunday, too.")])
+
+    answer, agent = checked(judge(YES, YES, YES, YES), said, said)
+
+    assert (answer.status, answer.conflict) == ("answered", None)
+    assert "need different quotes" in repair_of(agent)
+
+
+@pytest.mark.parametrize("bad_side", [0, 1])
+def test_a_conflict_with_a_dropped_side_is_answered(bad_side: int) -> None:
+    claims = [SUNDAY, monday(), claim(cite(quote="in shade"), text="Shade.")]
+    claims[bad_side] = claim(cite("nowhere"))
+    said = draft("conflicting", claims)
+
+    answer, _ = checked(judge(YES, YES, YES, YES), said, said)
+
+    assert (answer.status, answer.conflict, len(answer.claims)) == ("answered", None, 2)
+    assert answer.validation is not None
+    assert answer.validation.dropped_claims == 1
+
+
+def test_a_conflict_with_one_claim_keeps_it() -> None:
+    said = draft("conflicting", [SUNDAY])
+
+    answer, agent = checked(judge(YES, YES), said, said)
+
+    assert (answer.status, len(answer.claims)) == ("answered", 1)
+    assert "needs at least 2" in repair_of(agent)
+
+
+OPEN_CONFLICT = "The documentation may give conflicting answers. Only this could be confirmed:"
+
+
+FORGED = claim(cite("nowhere"))
+
+
+@pytest.mark.parametrize(
+    "sides", [[SUNDAY, FORGED], [FORGED, SUNDAY], [FORGED, FORGED], [SUNDAY], [], [SUNDAY] * 3]
+)
+def test_a_repair_does_not_hide_a_conflict_that_nobody_could_check(sides: list[Any]) -> None:
+    said = draft("conflicting", sides)
+
+    answer, _ = checked(judge(*[YES] * 4), said, draft(claims=[SUNDAY]))
+
+    assert (answer.status, answer.conflict) == ("answered", None)
+    assert answer.answer_text == f"{OPEN_CONFLICT}\nWater on Sunday."
+
+
+def test_a_conflict_of_the_repair_that_nobody_could_check_is_not_hidden() -> None:
+    first = draft(claims=[SUNDAY, FORGED])
+
+    answer, _ = checked(judge(YES), first, draft("conflicting", [FORGED, FORGED]))
+
+    assert (answer.status, answer.conflict) == ("answered", None)
+    assert answer.answer_text == f"{OPEN_CONFLICT}\nWater on Sunday."
+
+
+def test_an_open_conflict_without_a_good_claim_is_not_in_the_docs() -> None:
+    said = draft("conflicting", [FORGED, FORGED])
+
+    answer, _ = checked(judge(), said, said)
+
+    assert (answer.status, answer.claims) == ("not_in_docs", ())
+    assert answer.answer_text == "No answer could be confirmed by the documentation."
+
+
+def test_a_repair_can_take_back_a_conflict_of_two_sides_that_agree() -> None:
+    said = draft("conflicting", [SUNDAY, monday()])
+
+    answer, _ = checked(judge(YES, YES, YES, YES), said, draft(claims=[SUNDAY]))
+
+    assert (answer.status, answer.answer_text) == ("answered", "Water on Sunday.")
+
+
+def test_a_repair_can_confirm_a_conflict() -> None:
+    said = draft("conflicting", [SUNDAY, claim(cite("nowhere"))])
+
+    answer, _ = checked(judge(YES, YES, YES, NO), said, draft("conflicting", [SUNDAY, monday()]))
+
+    assert answer.status == "conflicting"
+    assert answer.answer_text.startswith("The documentation gives conflicting answers:\n")
+
+
+def test_a_repair_that_finds_nothing_does_not_hide_the_dropped_claims() -> None:
+    answer, _ = checked(judge(NO), draft(claims=[SUNDAY]), draft("not_in_docs", []))
+
+    assert answer.answer_text == "No answer could be confirmed by the documentation."
+    assert answer.validation is not None
+    assert answer.validation.dropped_claims == 1
+
+
+def test_two_rows_of_which_one_holds_the_text_of_the_other_can_disagree() -> None:
+    ten = claim(cite("garden/pots", "Pots | 10"), text="There are 10 pots.")
+    hundred = claim(cite("garden/pots", "Pots | 10 or 20"), text="There are 10 or 20 pots.")
+
+    answer, _ = checked(judge(YES, YES, NO), draft("conflicting", [ten, hundred]))
+
+    assert answer.status == "conflicting"
+
+
+def test_a_side_disagrees_with_the_first_citation_of_the_other_side() -> None:
+    second = claim(cite("garden/roses", "every Monday"), cite(), text="Water on Monday.")
+    judged = judge(YES, YES, NO)
+
+    checked(judged, draft("conflicting", [SUNDAY, second]))
+
+    content = judged.requests[2].messages[0].content
+    assert "every Monday." in content
+    assert "every Sunday." not in content
+
+
+def test_a_conflict_that_is_claimed_again_is_not_hidden() -> None:
+    said = draft("conflicting", [SUNDAY, monday()])
+
+    answer, _ = checked(judge(*[YES] * 6), said, said)
+
+    assert answer.status == "answered"
+    assert answer.answer_text == f"{OPEN_CONFLICT}\nWater on Sunday.\nWater on Monday."
+
+
+def test_a_repair_does_not_take_away_a_confirmed_conflict() -> None:
+    said = draft("conflicting", [SUNDAY, monday(), claim(cite("nowhere"))])
+
+    answer, _ = checked(judge(YES, YES, NO, YES), said, draft(claims=[SUNDAY]))
+
+    assert (answer.status, len(answer.claims)) == ("conflicting", 2)
+    assert answer.validation is not None
+    assert answer.validation.dropped_claims == 1
+
+
+@pytest.mark.parametrize(
+    "second",
+    [
+        reply('{"claims": ['),
+        reply(draft(), truncated=True),
+        reply(draft("not_in_docs", [])),
+        reply(draft(claims=[claim(cite("nowhere"))])),
+    ],
+)
+def test_a_repair_does_not_take_away_a_confirmed_claim(second: LLMResponse) -> None:
+    good_but_one = draft(claims=[SUNDAY, claim(cite("nowhere"))])
+    agent = FakeProvider([*SEARCHED, reply(good_but_one), second])
+    guard = BudgetGuard(agent, Budget(max_tokens=10**6, max_seconds=600))
+
+    answer = loop.answer_question(
+        "q", "v1", provider=guard, documents=FakeDocuments(), validator=validator(judge(YES))
+    )
+
+    assert (answer.status, answer.answer_text) == ("answered", "Water on Sunday.")
+    assert answer.validation is not None
+    assert answer.validation.dropped_claims == 1
+
+
+def test_a_repair_that_is_as_good_is_used() -> None:
+    answer, _ = checked(
+        judge(YES, YES),
+        draft(claims=[SUNDAY, claim(cite("nowhere"))]),
+        draft(claims=[monday()]),
+    )
+
+    assert answer.answer_text == "Water on Monday."
+
+
+def test_a_repeated_quote_that_supports_the_claim_is_enough() -> None:
+    said = draft(claims=[claim(cite("garden/herbs", "needs water daily"), text="Mint is wet.")])
+
+    answer, agent = checked(judge(YES), said)
+
+    assert len(agent.requests) == 3
+    assert answer.claims[0].citations[0].quote == "Mint needs water daily."
+
+
+def test_the_model_learns_that_its_quote_is_repeated() -> None:
+    sage = cite("garden/herbs", "needs water daily")
+    bad = draft(claims=[claim(cite(), sage, text="Sage is wet.")])
+    good = draft(claims=[claim(cite("garden/herbs", "Sage needs water"), text="Sage is wet.")])
+
+    answer, agent = checked(judge(NO, YES), bad, good)
+
+    assert "claims[0].citations[1]: this quote stands in more than one place." in repair_of(agent)
+    assert "claims[0].text" not in repair_of(agent)
+    assert answer.claims[0].citations[0].quote == "Sage needs water daily, or no sage."
+
+
+def test_a_quote_that_is_repeated_in_one_sentence_is_not_reported() -> None:
+    twice = draft(claims=[claim(cite("garden/herbs", "Sage"), text="Wet.")])
+
+    _, agent = checked(judge(NO), twice, draft("not_in_docs", []))
+
+    assert f"claims[0].text: {UNSUPPORTED}" in repair_of(agent)
+
+
+@pytest.mark.parametrize("status", ["answered", "conflicting"])
+def test_an_answer_without_claims_is_not_in_the_docs(status: str) -> None:
+    said = draft(status, [])
+
+    answer, _ = checked(judge(), said, said)
+
+    assert (answer.status, answer.claims) == ("not_in_docs", ())
+    assert answer.answer_text == "No answer could be confirmed by the documentation."
+
+
+def test_no_readable_answer_at_all_is_an_error() -> None:
+    with pytest.raises(loop.AnswerError, match="after one repair"):
+        checked(judge(), '{"claims": [', '{"claims": [')
+
+
+def test_the_context_has_room_for_the_longest_repair_of_the_validator() -> None:
+    bad = draft(claims=[claim(text="9 days.") for _ in range(20)])
+    unsupported = draft(claims=[SUNDAY for _ in range(20)])
+    repeated = claim(*[cite("garden/herbs", "needs water daily")] * 20, text="Sage.")
+    repairs = []
+    for said, judged in [
+        (bad, judge()),
+        (unsupported, judge(*[NO] * 20)),
+        (draft(claims=[repeated]), judge(NO)),
+    ]:
+        question = "q" * loop.MAX_QUESTION_CHARS
+        agent = FakeProvider([*SEARCHED, reply(said), reply(draft("not_in_docs", []))])
+        guard = BudgetGuard(agent, Budget(max_tokens=10**6, max_seconds=600))
+        loop.answer_question(
+            question, "v1", provider=guard, documents=FakeDocuments(), validator=validator(judged)
+        )
+        repairs.append((agent.requests[-2].messages[-1].content, repair_of(agent)))
+
+    total = loop.SEARCH_TOKENS + loop.STEP_TOKENS + 2 * loop.ANSWER_TOKENS
+    for fixed in repairs:
+        assert total + sum(len(text.encode()) // 3 + 1 for text in fixed) <= CONTEXT_TOKENS
+
+
+def test_the_tokens_of_the_validator_are_no_part_of_the_conversation() -> None:
+    guard = BudgetGuard(FakeProvider([]), Budget(max_tokens=10**6, max_seconds=600))
+    small = validator(judge(YES))
+    messages = [Message(role="user", content="q" * 40)]
+    run = loop._Run("v1", guard, FakeDocuments(), small, messages)
+    evidence = Evidence(heading_path=("Garden",), header=None, text="Water on Sunday.")
+
+    assert run._check_claim(small, "Water on Sunday.", [evidence]) is None
+
+    assert (run.input_tokens, run.output_tokens, run._size) == (1000, 100, 10)

@@ -3,7 +3,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from grounded_docs.domain.answer import Answer, Citation, Claim
+from grounded_docs.domain.answer import Answer, Citation, Claim, Validation
 from grounded_docs.domain.usage import Usage
 
 
@@ -80,3 +80,11 @@ def test_a_citation_needs_a_place_and_a_quote(fields: dict[str, Any]) -> None:
 def test_a_claim_needs_a_citation() -> None:
     with pytest.raises(ValidationError):
         Claim(text="A claim.", citations=())
+
+
+def test_the_validation_of_an_answer() -> None:
+    assert answer().validation is None
+    made = answer(validation=Validation(model_id="small", prompt="p.md", dropped_claims=0))
+    assert Answer.model_validate_json(made.model_dump_json()) == made
+    with pytest.raises(ValidationError):
+        Validation(model_id="small", prompt="p.md", dropped_claims=-1)
