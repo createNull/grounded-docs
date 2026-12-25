@@ -307,6 +307,9 @@ def agent_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GDOCS_RETRIEVAL", "hybrid")
     monkeypatch.setenv("GDOCS_MAX_TOKENS", "100000")
     monkeypatch.setenv("GDOCS_MAX_SECONDS", "300")
+    monkeypatch.setenv("GDOCS_VALIDATOR", "off")
+    monkeypatch.setenv("GDOCS_VALIDATOR_MODEL", "validator-test-model")
+    monkeypatch.setenv("GDOCS_VALIDATOR_PROMPT", "validator.v1.md")
 
 
 def test_ask_answers_from_the_indexed_version(
@@ -344,6 +347,41 @@ def test_ask_answers_from_the_indexed_version(
     assert lines[6] == f"   {VERSION}, page {section.blocks[0].page}, {section.section_id}"
     assert lines[7:] == [f"   | {line}" for line in quote.split("\n")] + ["", lines[-1]]
     assert re.fullmatch(r"30 input and 15 output tokens, \d+\.\d s, ask-test-model", lines[-1])
+
+
+def test_ask_with_the_validator_prints_only_checked_claims(
+    indexed: None,
+    test_settings: DatabaseSettings,
+    agent_settings: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GDOCS_VALIDATOR", "on")
+    with connect(test_settings) as conn:
+        document = repo.load_document(conn, VERSION)
+    assert document is not None
+    section = next(found for found in document.sections if found.blocks)
+    cited = [{"section_id": section.section_id, "quote": section.blocks[0].text}]
+    search_call = ToolCall(name="search_docs", arguments={"query": QUERY, "version": VERSION})
+    draft = {
+        "claims": [{"text": "Something is in the docs.", "citations": cited}],
+        "status": "answered",
+        "answer_text": "Unchecked words.",
+    }
+    scripts = {
+        "ask-test-model": [reply("", search_call), reply("DONE"), reply(json.dumps(draft))],
+        "validator-test-model": [reply('{"reason": "It does.", "supported": true}')],
+    }
+    monkeypatch.setattr(
+        cli, "OllamaProvider", lambda model_id: FakeProvider(scripts[model_id], model_id)
+    )
+
+    result = runner.invoke(app, ["ask", "Is it there?", "--version", VERSION])
+
+    assert result.exit_code == 0, result.output
+    lines = result.output.splitlines()
+    assert lines[:4] == ["status: answered", "", "answer:", "   | Something is in the docs."]
+    assert "Unchecked" not in result.output
+    assert re.fullmatch(r"40 input and 20 output tokens, \d+\.\d s, ask-test-model", lines[-1])
 
 
 def test_ask_of_an_unknown_version_is_a_usage_error(

@@ -348,7 +348,11 @@ def test_the_loop_answers_from_the_stored_documents(stored: Conn) -> None:
     guard = BudgetGuard(provider, Budget(max_tokens=100_000, max_seconds=60))
 
     answer = answer_question(
-        "Do lamps have a switch?", "v1", provider=guard, documents=document_tools(stored)
+        "Do lamps have a switch?",
+        "v1",
+        provider=guard,
+        documents=document_tools(stored),
+        validator=None,
     )
 
     assert "brass switch" in provider.requests[1].messages[-1].content

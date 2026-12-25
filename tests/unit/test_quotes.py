@@ -1,7 +1,7 @@
 import pytest
 
 from grounded_docs.domain.document import Block, Section
-from grounded_docs.validate.quotes import find_quote
+from grounded_docs.validate.quotes import find_quote, visible_places
 
 
 def block(text: str, page: int = 1, *, table: bool = False, hidden: bool = False) -> Block:
@@ -20,7 +20,7 @@ def section(*blocks: tuple[str, int] | Block) -> Section:
 
 def place(section: Section, quote: str) -> tuple[str, int] | None:
     found = find_quote(section, quote)
-    return None if found is None else (found.text, found.page)
+    return None if found is None else (section.text[found.start : found.end], found.page)
 
 
 FERNS = section(("Water the Ferns every  Sunday.", 3), ("Keep them out of\nthe sun.", 4))
@@ -157,6 +157,22 @@ def test_a_place_that_a_reader_can_see_wins() -> None:
 def test_the_first_of_several_hidden_places_is_taken() -> None:
     lamps = section(*[block("Sell the lamp.", page, hidden=True) for page in (1, 2)])
     assert place(lamps, "Sell the lamp.") == ("Sell the lamp.", 1)
+
+
+def test_the_visible_places_of_a_quote() -> None:
+    lamps = section(
+        block("Dust the lamp.", 1),
+        block("The lamp.", 2, hidden=True),
+        block("the lamps, The Lamp", 3),
+    )
+
+    places = visible_places(lamps, "the lamp")
+
+    assert [(lamps.text[found.start : found.end], found.page) for found in places] == [
+        ("the lamp", 1),
+        ("The Lamp", 3),
+    ]
+    assert len(visible_places(section(("a " * 100, 1)), "a")) == 20
 
 
 def test_a_suspect_table_can_be_quoted() -> None:

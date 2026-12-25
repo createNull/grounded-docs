@@ -1,5 +1,6 @@
 """One question, answered in two phases: the model searches with tools, then it writes the answer
-as JSON in a request without tools.
+as JSON in a request without tools. With a validator, each claim of that answer is checked against
+the text that it cites.
 
 The caps below keep a run finite, also when an injection asks for more, and keep its prompts
 inside the context of the model.
@@ -7,20 +8,25 @@ inside the context of the model.
 
 import json
 import time
+from collections.abc import Sequence
+from functools import partial
 from typing import Protocol
 from uuid import uuid4
 
 from pydantic import JsonValue
 
-from grounded_docs.agent.draft import Checked, check_draft, draft_schema
+from grounded_docs.agent.draft import Checked, Review, after_repair, check_draft, draft_schema
 from grounded_docs.agent.prompts import Prompts, load_prompts
 from grounded_docs.agent.tools import MAX_QUERY_CHARS, TOOLS, ToolResult
-from grounded_docs.domain.answer import Answer
+from grounded_docs.domain.answer import Answer, Validation
 from grounded_docs.domain.document import Section
 from grounded_docs.domain.text import visible_text
 from grounded_docs.domain.usage import Usage
 from grounded_docs.llm.base import LLMRequest, LLMResponse, Message, ProviderError, ToolCall
 from grounded_docs.llm.budget import BudgetGuard
+from grounded_docs.validate.entailment import Validator
+from grounded_docs.validate.evidence import Evidence
+from grounded_docs.validate.values import has_unknown_value
 
 PROMPT_VERSION = "v2"
 MAX_STEPS = 6  # model calls of the search
@@ -34,6 +40,10 @@ MAX_QUESTION_CHARS = 1_000
 
 _NO_MORE_CALLS = "No more tool calls are possible. Answer from the results above."
 _NO_ROOM = "No room is left for this result. Answer from the results above."
+_UNKNOWN_VALUE = "it has a number, date, version or unit that its quotes do not have."
+_UNSUPPORTED = (
+    "its quotes do not say all of this. Say only what they say, or cite a passage that does."
+)
 
 
 class AnswerError(Exception):
@@ -68,11 +78,13 @@ class _Run:
         version: str,
         provider: BudgetGuard,
         documents: Documents,
+        validator: Validator | None,
         messages: list[Message],
     ) -> None:
         self.version = version
         self.provider = provider
         self.documents = documents
+        self.validator = validator
         self.messages = messages
         self.input_tokens = 0
         self.output_tokens = 0
@@ -82,11 +94,14 @@ class _Run:
         self._fell_back = False
         self._refusal: str | None = None  # set when no more calls are run
 
+    def _count(self, usage: Usage) -> None:
+        self.input_tokens += usage.input_tokens
+        self.output_tokens += usage.output_tokens
+
     def _ask(self, request: LLMRequest) -> LLMResponse:
         response = self.provider.generate(request)
         usage = response.usage
-        self.input_tokens += usage.input_tokens
-        self.output_tokens += usage.output_tokens
+        self._count(usage)
         self._size = usage.input_tokens + usage.output_tokens
         return response
 
@@ -166,23 +181,33 @@ class _Run:
         if not self._found and not self._fell_back:
             self._fall_back(question)
 
+    def _check_claim(
+        self, validator: Validator, claim: str, evidence: Sequence[Evidence]
+    ) -> str | None:
+        if has_unknown_value(claim, evidence):
+            return _UNKNOWN_VALUE
+        verdict, usage = validator.judge(claim, evidence)
+        self._count(usage)  # not into _size: it is no part of the agent's conversation
+        return None if verdict.supported else _UNSUPPORTED
+
     def answer(self, question: str, prompts: Prompts) -> Checked:
         schema = draft_schema()
         text = prompts.answer.format(question=question, schema=json.dumps(schema))
         self.messages.append(Message(role="user", content=text))
-        response, checked = self._draft(schema)
-        if isinstance(checked, list):
-            problems = "\n".join(checked)
-            repair = prompts.repair.format(problems=problems)
+        response, review = self._draft(schema)
+        checked = review.checked
+        if review.problems:
+            repair = prompts.repair.format(problems="\n".join(review.problems))
             # Only its text: a tool call would need a result.
             said = Message(role="assistant", content=response.message.content)
             self.messages += [said, Message(role="user", content=repair)]
-            response, checked = self._draft(schema)
-        if isinstance(checked, list):
-            raise AnswerError("no usable answer after one repair: " + " ".join(checked))
+            _, review = self._draft(schema)
+            checked = after_repair(checked, review.checked)
+        if checked is None:
+            raise AnswerError("no usable answer after one repair: " + " ".join(review.problems))
         return checked
 
-    def _draft(self, schema: dict[str, JsonValue]) -> tuple[LLMResponse, Checked | list[str]]:
+    def _draft(self, schema: dict[str, JsonValue]) -> tuple[LLMResponse, Review]:
         request = LLMRequest(
             messages=tuple(self.messages), max_tokens=ANSWER_TOKENS, output_schema=schema
         )
@@ -191,14 +216,21 @@ class _Run:
         def load(section_id: str) -> Section | None:
             return self.documents.section(self.version, section_id)
 
-        return response, check_draft(response, self.version, load)
+        check = None if self.validator is None else partial(self._check_claim, self.validator)
+        return response, check_draft(response, self.version, load, check)
 
 
 def answer_question(
-    question: str, version: str, *, provider: BudgetGuard, documents: Documents
+    question: str,
+    version: str,
+    *,
+    provider: BudgetGuard,
+    documents: Documents,
+    validator: Validator | None,
 ) -> Answer:
-    """The answer from one documentation version. Raises `AnswerError`, `VersionError`,
-    `ProviderError`, `BudgetExceededError` or `QuestionError` (a blank or too long question)."""
+    """The answer from one documentation version; `validator` is None when it is off. Raises
+    `AnswerError`, `VersionError`, `ProviderError`, `BudgetExceededError` or `QuestionError`
+    (a blank or too long question)."""
     started = time.monotonic()
     question = visible_text(question).strip()
     if not 1 <= len(question) <= MAX_QUESTION_CHARS:
@@ -209,7 +241,7 @@ def answer_question(
         Message(role="system", content=prompts.system),
         Message(role="user", content=prompts.question.format(version=version, question=question)),
     ]
-    run = _Run(version, provider, documents, messages)
+    run = _Run(version, provider, documents, validator, messages)
     run.search(question)
     checked = run.answer(question, prompts)
     usage = Usage(
@@ -217,11 +249,19 @@ def answer_question(
         output_tokens=run.output_tokens,
         latency_ms=int((time.monotonic() - started) * 1000),
     )
+    validation = None
+    if validator is not None:
+        validation = Validation(
+            model_id=validator.model_id,
+            prompt=validator.prompt_name,
+            dropped_claims=checked.dropped_claims,
+        )
     return Answer(
         status=checked.status,
         answer_text=checked.answer_text,
         claims=checked.claims,
         conflict=checked.conflict,
+        validation=validation,
         prompt_version=PROMPT_VERSION,
         model_id=provider.model_id,
         usage=usage,

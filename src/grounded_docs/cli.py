@@ -14,8 +14,15 @@ from grounded_docs.agent.loop import (
     VersionError,
     answer_question,
 )
+from grounded_docs.agent.prompts import load_validator_prompt
 from grounded_docs.agent.tools import DocumentTools
-from grounded_docs.config import AgentSettings, BudgetSettings, DatabaseSettings, RetrievalSettings
+from grounded_docs.config import (
+    AgentSettings,
+    BudgetSettings,
+    DatabaseSettings,
+    RetrievalSettings,
+    ValidatorSettings,
+)
 from grounded_docs.domain.answer import Answer
 from grounded_docs.domain.document import ScoredChunk, SearchMode, Strategy
 from grounded_docs.domain.text import visible_text
@@ -28,6 +35,7 @@ from grounded_docs.retrieval.indexing import UnknownVersionError, index_version
 from grounded_docs.retrieval.search import NotIndexedError, search
 from grounded_docs.store.db import connect
 from grounded_docs.store.repository import load_file_sha256, save_document
+from grounded_docs.validate.entailment import Validator
 
 app = typer.Typer()
 
@@ -141,12 +149,15 @@ def ask(
     provider = BudgetGuard(OllamaProvider(model or AgentSettings().agent_model), budget)
     embedder = OllamaEmbedder(MODEL_ID, on_tokens=budget.add_tokens)
     retrieval = RetrievalSettings()
+    validator = _validator(ValidatorSettings(), budget)
     with connect(DatabaseSettings()) as conn:
         documents = DocumentTools(
             conn, embedder, strategy=retrieval.chunker, mode=retrieval.retrieval
         )
         try:
-            answer = answer_question(question, version, provider=provider, documents=documents)
+            answer = answer_question(
+                question, version, provider=provider, documents=documents, validator=validator
+            )
         except QuestionError as error:
             raise typer.BadParameter(str(error), param_hint="question") from None
         except VersionError as error:
@@ -155,6 +166,18 @@ def ask(
         except (AnswerError, BudgetExceededError, ProviderError) as error:
             _fail(error)
     typer.echo(_answer_text(answer))
+
+
+def _validator(settings: ValidatorSettings, budget: Budget) -> Validator | None:
+    if not settings.validator:
+        return None
+    # Its own guard over the same budget, so that both models share the caps.
+    provider = BudgetGuard(OllamaProvider(settings.validator_model), budget)
+    try:
+        prompt = load_validator_prompt(settings.validator_prompt)
+    except FileNotFoundError:
+        _fail(ValueError(f"there is no prompt {settings.validator_prompt}"))
+    return Validator(provider, prompt, settings.validator_prompt)
 
 
 def _fail(error: Exception) -> NoReturn:
@@ -180,12 +203,19 @@ def _answer_text(answer: Answer) -> str:
                 )
                 lines.append(_marked(citation.quote))
         text += "\n" + "\n".join(lines) + "\n"
+    if answer.validation is not None and answer.validation.dropped_claims:
+        text += f"\n{_dropped_line(answer.validation.dropped_claims)}\n"
     usage = answer.usage
     seconds = usage.latency_ms / 1000
     return (
         f"{text}\n{usage.input_tokens} input and {usage.output_tokens} output tokens,"
         f" {seconds:.1f} s, {answer.model_id}"
     )
+
+
+def _dropped_line(count: int) -> str:
+    claims, they = ("claim was", "it") if count == 1 else ("claims were", "they")
+    return f"{count} {claims} dropped, because {they} could not be confirmed."
 
 
 def _marked(text: str) -> str:

@@ -17,7 +17,7 @@ class Citation(_Strict):
     doc_version: str
     page: int = Field(ge=1)
     section_id: str
-    quote: str  # an exact substring of `Section.text`
+    quote: str  # an exact substring of `Section.text`; if validated, whole sentences or table rows
 
 
 class Claim(_Strict):
@@ -25,11 +25,20 @@ class Claim(_Strict):
     citations: tuple[Citation, ...] = Field(min_length=1)
 
 
+class Validation(_Strict):
+    """The check of the claims against the text that they cite."""
+
+    model_id: str
+    prompt: str  # the name of the prompt file
+    dropped_claims: int = Field(ge=0)
+
+
 class Answer(_Strict):
     status: Status
     answer_text: str
     claims: tuple[Claim, ...]
     conflict: tuple[Citation, Citation] | None = None  # the two sides that disagree
+    validation: Validation | None = None  # None: the validator was off
     prompt_version: str
     model_id: str
     usage: Usage
