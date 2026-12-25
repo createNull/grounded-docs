@@ -82,3 +82,60 @@ accept a false claim (`docs/threat-model.md`), and here each of those is a chang
   The score against `changes.yaml` measures that.
 - The validator should be on. Without it, a quote can be a part of a sentence, and the comparison has
   to guess which sentence it came from if the quote stands in several.
+
+## Evidence
+
+Full report, with the changed answers and their citations:
+[`eval/reports/diff-2026-12-25-81d254b-qwen3.5-9b-q4_K_M.md`](../../eval/reports/diff-2026-12-25-81d254b-qwen3.5-9b-q4_K_M.md).
+The text and the tables below are pasted from it, not typed. It was made with:
+
+```sh
+make eval-diff
+```
+
+- Agent model: qwen3.5:9b-q4_K_M
+- Validator: qwen3.5:2b-q4_K_M (validator.v1.md)
+- Prompt version: v2
+- Questions about changed sections: 29 of 29
+- Control questions: 10
+
+Sections: Detected 10 of 10 changes of the list.
+
+Answers: Detected 9 of the 9 changes with an answered question. The list has 10.
+
+| change | facts | questions | result |
+| --- | --- | --- | --- |
+| changed_value | F-007 | Q-002 | detected |
+| changed_value | F-030 | Q-007, Q-048 | detected |
+| changed_value | F-032 | Q-008, Q-045 | detected |
+| changed_value | F-058 | Q-017, Q-046 | detected |
+| changed_value | F-070 | Q-021, Q-044 | detected |
+| changed_value | F-077 | Q-047 | detected |
+| changed_value | F-105 |  | not answered |
+| removed_section | F-043, F-044, F-045 | Q-012 | detected |
+| added_section | F-101, F-102, F-103, F-104 | Q-032, Q-033 | detected |
+| resolved_contradiction | F-110 | Q-069 | detected |
+
+False changes: reported as changed, but no passage that differs has a changed fact of the question.
+
+| group | answered questions | false changes | which |
+| --- | --- | --- | --- |
+| affected | 29 | 0 |  |
+| control | 10 | 0 |  |
+
+Status of the answers:
+
+| version | answers | with another status than expected | which |
+| --- | --- | --- | --- |
+| v1 | 39 | 0 |  |
+| v2 | 39 | 0 |  |
+
+Unstable and failed questions: none
+
+Cost:
+
+- Answers: 78
+- Tokens: 513323 input, 26312 output
+- Seconds: 2201.1 total, 27.6 median per answer
+
+F-105 has no answered question, because only a holdout question asks about it.
