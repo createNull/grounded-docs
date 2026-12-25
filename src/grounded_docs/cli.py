@@ -3,8 +3,10 @@
 import hashlib
 import re
 import textwrap
+from collections import Counter
+from collections.abc import Callable, Collection, Iterable, Sequence
 from pathlib import Path
-from typing import Annotated, NoReturn
+from typing import Annotated, NoReturn, TextIO, get_args
 
 import typer
 
@@ -23,9 +25,21 @@ from grounded_docs.config import (
     RetrievalSettings,
     ValidatorSettings,
 )
-from grounded_docs.domain.answer import Answer
-from grounded_docs.domain.document import ScoredChunk, SearchMode, Strategy
+from grounded_docs.diffing.answers import (
+    AnswerDiff,
+    DiffQuestion,
+    DocumentsChangedError,
+    Group,
+    Outcome,
+    choose,
+    diff_answers,
+    load_questions,
+)
+from grounded_docs.diffing.sections import SectionChange, changed_sections
+from grounded_docs.domain.answer import Answer, Citation
+from grounded_docs.domain.document import Document, ScoredChunk, SearchMode, Strategy
 from grounded_docs.domain.text import visible_text
+from grounded_docs.domain.usage import Usage
 from grounded_docs.ingest.pdf import PdfSource
 from grounded_docs.llm.adapters.ollama import OllamaEmbedder, OllamaProvider
 from grounded_docs.llm.base import ProviderError
@@ -33,8 +47,8 @@ from grounded_docs.llm.budget import Budget, BudgetExceededError, BudgetGuard
 from grounded_docs.retrieval.embedder import MODEL_ID
 from grounded_docs.retrieval.indexing import UnknownVersionError, index_version
 from grounded_docs.retrieval.search import NotIndexedError, search
-from grounded_docs.store.db import connect
-from grounded_docs.store.repository import load_file_sha256, save_document
+from grounded_docs.store.db import Conn, connect
+from grounded_docs.store.repository import load_document, load_file_sha256, save_document
 from grounded_docs.validate.entailment import Validator
 
 app = typer.Typer()
@@ -144,20 +158,10 @@ def ask(
     ] = None,
 ) -> None:
     """Answer a question from a version, with the passages that support the answer."""
-    budget_settings = BudgetSettings()
-    budget = Budget(budget_settings.max_tokens, budget_settings.max_seconds)
-    provider = BudgetGuard(OllamaProvider(model or AgentSettings().agent_model), budget)
-    embedder = OllamaEmbedder(MODEL_ID, on_tokens=budget.add_tokens)
-    retrieval = RetrievalSettings()
-    validator = _validator(ValidatorSettings(), budget)
+    answer_from = _answerer(model)
     with connect(DatabaseSettings()) as conn:
-        documents = DocumentTools(
-            conn, embedder, strategy=retrieval.chunker, mode=retrieval.retrieval
-        )
         try:
-            answer = answer_question(
-                question, version, provider=provider, documents=documents, validator=validator
-            )
+            answer = answer_from(conn, question, version)
         except QuestionError as error:
             raise typer.BadParameter(str(error), param_hint="question") from None
         except VersionError as error:
@@ -166,6 +170,136 @@ def ask(
         except (AnswerError, BudgetExceededError, ProviderError) as error:
             _fail(error)
     typer.echo(_answer_text(answer))
+
+
+@app.command("diff")
+def diff_command(
+    old_version: Annotated[str, typer.Option("--from", help="The older stored version.")],
+    new_version: Annotated[str, typer.Option("--to", help="The newer stored version.")],
+    questions: Annotated[
+        Path | None,
+        typer.Option(
+            exists=True,
+            dir_okay=False,
+            readable=True,
+            help="A JSON file of questions to answer from both versions.",
+        ),
+    ] = None,
+    control: Annotated[
+        int,
+        typer.Option(min=0, help="How many questions about other sections to answer as well."),
+    ] = 5,
+    model: Annotated[
+        str | None,
+        typer.Option(help="The chat model. Default: GDOCS_AGENT_MODEL."),
+    ] = None,
+    out: Annotated[
+        Path | None,
+        typer.Option(help="Write each result to this new JSONL file."),
+    ] = None,
+) -> None:
+    """Show which sections differ between two versions, and which answers."""
+    if out is not None and questions is None:
+        raise typer.BadParameter("it needs --questions", param_hint="--out")
+    asked = None if questions is None else _questions(questions)
+    with connect(DatabaseSettings()) as conn:
+        old = _document(conn, old_version, "--from")
+        new = _document(conn, new_version, "--to")
+        # Each tool call is a transaction of its own only on an idle connection.
+        conn.commit()
+        changes = changed_sections(old, new)
+        if asked is None:
+            typer.echo(_sections_text(old, new, changes))
+            return
+        try:
+            chosen = choose(asked, old, new, changes, control)
+        except ValueError as error:
+            raise _bad_questions(error) from None
+        file = None if out is None else _opened(out)
+        typer.echo(_sections_text(old, new, changes))
+        typer.echo(f"\n{_chosen_line(chosen, len(asked))}")
+        try:
+            _run_diff(conn, chosen, old, new, model, file)
+        finally:
+            if file is not None:
+                file.close()
+                if not Path(file.name).stat().st_size:  # else the next run could not write it
+                    Path(file.name).unlink()
+
+
+def _answerer(model: str | None) -> Callable[[Conn, str, str], Answer]:
+    """What answers one question from one version, with a budget of its own."""
+    budget_settings = BudgetSettings()
+    budget = Budget(budget_settings.max_tokens, budget_settings.max_seconds)
+    provider = BudgetGuard(OllamaProvider(model or AgentSettings().agent_model), budget)
+    embedder = OllamaEmbedder(MODEL_ID, on_tokens=budget.add_tokens)
+    retrieval = RetrievalSettings()
+    validator = _validator(ValidatorSettings(), budget)
+
+    def answer(conn: Conn, question: str, version: str) -> Answer:
+        documents = DocumentTools(
+            conn, embedder, strategy=retrieval.chunker, mode=retrieval.retrieval
+        )
+        return answer_question(
+            question, version, provider=provider, documents=documents, validator=validator
+        )
+
+    return answer
+
+
+def _questions(path: Path) -> tuple[DiffQuestion, ...]:
+    try:
+        return load_questions(path.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise _bad_questions(error) from None
+
+
+def _bad_questions(error: ValueError) -> typer.BadParameter:
+    return typer.BadParameter(_one_line(str(error)), param_hint="--questions")
+
+
+def _document(conn: Conn, version: str, option: str) -> Document:
+    document = load_document(conn, version)
+    if document is None:
+        message = f"version {version!r} is not stored; run `gdocs ingest` and `gdocs index` first"
+        raise typer.BadParameter(message, param_hint=option)
+    return document
+
+
+def _opened(path: Path) -> TextIO:
+    try:
+        # Not over a file that exists: it can hold the results of a long run.
+        return path.open("x", encoding="utf-8")
+    except OSError as error:
+        raise typer.BadParameter(str(error), param_hint="--out") from None
+
+
+def _run_diff(
+    conn: Conn,
+    chosen: Sequence[tuple[DiffQuestion, Group]],
+    old: Document,
+    new: Document,
+    model: str | None,
+    file: TextIO | None,
+) -> None:
+    """Asks the chosen questions, and writes and prints each result when it exists."""
+
+    def ask_version(question: str, version: str) -> Answer:
+        return _answerer(model)(conn, question, version)
+
+    results: list[AnswerDiff] = []
+    try:
+        for result in diff_answers(chosen, old, new, ask_version):
+            if file is not None:
+                file.write(result.model_dump_json() + "\n")
+                file.flush()
+            typer.echo(f"\n{_diff_text(result, old.version, new.version)}")
+            results.append(result)
+    except VersionError as error:
+        raise typer.BadParameter(f"{error}; run `gdocs ingest` and `gdocs index` first") from None
+    except (DocumentsChangedError, ProviderError) as error:
+        _fail(error)
+    typer.echo(f"\n{_totals_text(results, model or AgentSettings().agent_model)}")
 
 
 def _validator(settings: ValidatorSettings, budget: Budget) -> Validator | None:
@@ -189,27 +323,96 @@ def _fail(error: Exception) -> NoReturn:
 def _answer_text(answer: Answer) -> str:
     """The answer, its claims with their citations, and the cost. All text of the model and of the
     documents is marked or put on one line, or it could pass for a checked citation."""
-    sides = answer.conflict or ()
     text = f"status: {answer.status}\n\nanswer:\n{_marked(answer.answer_text)}\n"
     if answer.claims:
-        lines: list[str] = []
-        for rank, claim in enumerate(answer.claims, 1):
-            lines.append(f"{rank}. {_one_line(claim.text)}")
-            for citation in claim.citations:
-                conflict = ", one side of the conflict" if citation in sides else ""
-                lines.append(
-                    f"   {citation.doc_version}, page {citation.page},"
-                    f" {citation.section_id}{conflict}"
-                )
-                lines.append(_marked(citation.quote))
-        text += "\n" + "\n".join(lines) + "\n"
+        text += "\n" + "\n".join(_claim_lines(answer)) + "\n"
     if answer.validation is not None and answer.validation.dropped_claims:
         text += f"\n{_dropped_line(answer.validation.dropped_claims)}\n"
-    usage = answer.usage
-    seconds = usage.latency_ms / 1000
+    return f"{text}\n{_cost_line(_usage_of([answer]), answer.model_id)}"
+
+
+def _claim_lines(answer: Answer, marked: Collection[Citation] = (), mark: str = "") -> list[str]:
+    """The claims with their citations; `mark` is added to the citations that are in `marked`."""
+    sides = answer.conflict or ()
+    lines: list[str] = []
+    for rank, claim in enumerate(answer.claims, 1):
+        lines.append(f"{rank}. {_one_line(claim.text)}")
+        for citation in claim.citations:
+            conflict = ", one side of the conflict" if citation in sides else ""
+            lines.append(
+                f"   {citation.doc_version}, page {citation.page},"
+                f" {citation.section_id}{conflict}{mark if citation in marked else ''}"
+            )
+            lines.append(_marked(citation.quote))
+    return lines
+
+
+def _usage_of(answers: Iterable[Answer]) -> Usage:
+    usages = [answer.usage for answer in answers]
+    return Usage(
+        input_tokens=sum(usage.input_tokens for usage in usages),
+        output_tokens=sum(usage.output_tokens for usage in usages),
+        latency_ms=sum(usage.latency_ms for usage in usages),
+    )
+
+
+def _cost_line(usage: Usage, model_id: str) -> str:
     return (
-        f"{text}\n{usage.input_tokens} input and {usage.output_tokens} output tokens,"
-        f" {seconds:.1f} s, {answer.model_id}"
+        f"{usage.input_tokens} input and {usage.output_tokens} output tokens,"
+        f" {usage.latency_ms / 1000:.1f} s, {model_id}"
+    )
+
+
+def _sections_text(old: Document, new: Document, changes: Sequence[SectionChange]) -> str:
+    total = len({section.section_id for section in (*old.sections, *new.sections)})
+    versions = f"{_one_line(old.version)} to {_one_line(new.version)}"
+    head = f"{versions}: {len(changes)} of {total} sections differ"
+    if not changes:
+        return head
+    lines = [f"{change.kind:<9}{_one_line(change.section_id)}" for change in changes]
+    return "\n".join([head, "", *lines])
+
+
+def _chosen_line(chosen: Sequence[tuple[DiffQuestion, Group]], total: int) -> str:
+    affected = sum(group == "affected" for _, group in chosen)
+    return (
+        f"questions: {affected} about these sections, and {len(chosen) - affected} of the"
+        f" {total - affected} others as a control"
+    )
+
+
+def _diff_text(result: AnswerDiff, old: str, new: str) -> str:
+    question = result.question
+    head = f"{_one_line(question.id)} {result.outcome}: {_one_line(question.question)}"
+    if result.error is not None:
+        return f"{head}\n   {_one_line(result.error)}"
+    if result.outcome == "unchanged" or result.old is None or result.new is None:
+        return head
+    return "\n\n".join(
+        [
+            head,
+            _side_text(old, result.old, result.gone, f", not the same in {_one_line(new)}"),
+            _side_text(new, result.new, result.added, f", not the same in {_one_line(old)}"),
+        ]
+    )
+
+
+def _side_text(version: str, answer: Answer, marked: Collection[Citation], mark: str) -> str:
+    head = f"{_one_line(version)}: {answer.status}"
+    lines = [head, _marked(answer.answer_text), *_claim_lines(answer, marked, mark)]
+    return "\n".join(lines)
+
+
+def _totals_text(results: Sequence[AnswerDiff], model_id: str) -> str:
+    """`model_id` is the agent model. The cost is that of the answers that exist."""
+    outcomes = Counter(result.outcome for result in results)
+    control = [result for result in results if result.group == "control"]
+    changed = sum(result.outcome == "changed" for result in control)
+    answers = [a for result in results for a in (result.old, result.new) if a is not None]
+    counts = ", ".join(f"{name} {outcomes[name]}" for name in get_args(Outcome))
+    return (
+        f"{counts}\ncontrol questions: changed {changed} of {len(control)}\n"
+        f"{_cost_line(_usage_of(answers), model_id)}"
     )
 
 

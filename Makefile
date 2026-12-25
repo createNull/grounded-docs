@@ -1,4 +1,4 @@
-.PHONY: setup lint fmt type test test-int arch corpus eval-smoke eval-full eval-estimate eval-retrieval up down migrate
+.PHONY: setup lint fmt type test test-int arch corpus eval-smoke eval-full eval-estimate eval-retrieval eval-diff up down migrate
 
 setup:
 	uv sync
@@ -39,9 +39,21 @@ corpus:
 	uv run python -m tools.corpus.changes
 	uv run python -m tools.corpus.stats
 	DYLD_FALLBACK_LIBRARY_PATH="$(shell brew --prefix 2>/dev/null)/lib" uv run python -m tools.corpus.render
+	uv run python -m tools.corpus.diff_questions
 
 eval-retrieval:
 	uv run python -m tools.corpus.retrieval_eval
+
+# A run takes long, so its results stay in a temporary file. The command that is printed first
+# scores them again.
+CONTROL ?= 10
+
+eval-diff:
+	sha=$$(git describe --always --dirty --exclude '*') && out=$$(mktemp -d)/results.jsonl && \
+	echo "to score again: uv run python -m tools.corpus.diff_eval $$out $$sha" && \
+	uv run gdocs diff --from v1 --to v2 --questions data/corpus/diff-questions.json \
+		--control $(CONTROL) $(if $(MODEL),--model $(MODEL)) --out "$$out" && \
+	uv run python -m tools.corpus.diff_eval "$$out" "$$sha"
 
 eval-smoke eval-full eval-estimate:
 	@echo "$@: not implemented" >&2

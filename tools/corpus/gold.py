@@ -1,9 +1,11 @@
-"""What retrieval must find, from the facts registry: the passage and section of each gold fact."""
+"""The truth of the evals, from the facts registry: the passage and section of each gold fact."""
 
 import re
+from collections.abc import Mapping
 
+from grounded_docs.diffing.answers import DiffQuestion
 from grounded_docs.domain.document import Document
-from grounded_docs.evals.retrieval import RetrievalCase
+from grounded_docs.evals.retrieval import RetrievalCase, holds
 from tools.corpus.questions import QuestionSet
 from tools.corpus.registry import Registry, V2Value
 from tools.corpus.render import Version, exists_in, render_markdown, section_order, sentence
@@ -72,4 +74,42 @@ def retrieval_cases(
         if not question.holdout
         and question.gold_fact_ids
         and all(i in held for i in question.gold_fact_ids)
+    ]
+
+
+def fact_sections(document: Document, passages: Mapping[str, str]) -> dict[str, str]:
+    """The `section_id` whose text holds the passage of each fact, by fact ID."""
+    found = {}
+    for fact_id, passage in passages.items():
+        holding = [s.section_id for s in document.sections if holds(s.text, passage)]
+        if len(holding) != 1:
+            raise ValueError(f"{fact_id} is in {len(holding)} sections of {document.version}")
+        found[fact_id] = holding[0]
+    return found
+
+
+def diff_questions(
+    documents: Mapping[Version, Document], registry: Registry, questions: QuestionSet
+) -> list[DiffQuestion]:
+    """The tuning questions for `gdocs diff`, with the sections that hold their gold facts in
+    either version; never a holdout one."""
+    held = {
+        version: fact_sections(document, passages(registry, version))
+        for version, document in documents.items()
+    }
+    return [
+        DiffQuestion(
+            id=question.id,
+            question=question.text,
+            sections=tuple(
+                dict.fromkeys(
+                    sections[fact_id]
+                    for fact_id in question.gold_fact_ids
+                    for sections in held.values()
+                    if fact_id in sections
+                )
+            ),
+        )
+        for question in questions.questions
+        if not question.holdout
     ]

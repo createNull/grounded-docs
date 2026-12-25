@@ -281,6 +281,18 @@ def test_a_paragraph_that_a_page_end_cuts_is_no_change(conn: Conn) -> None:
     assert '"v1" to "v2": the section has the same text.' in result.content
 
 
+def test_compare_shows_a_text_that_moved_to_another_row(conn: Conn) -> None:
+    texts = ("Basic | 5\nnew Pro | 9", "Basic | 5 new\nPro | 9")
+    for version, text in zip(("v1", "v2"), texts, strict=True):
+        table = Block(kind="table", text=text, page=1, hidden_suspect=False)
+        save(conn, version, section("lamps", table), index=False)
+
+    result = run(conn, "compare_versions", section_id="lamps")
+
+    assert "the section changed. Paragraphs and tables that stay the same: 0." in result.content
+    assert [text for *_, text in passages(result)] == list(texts)
+
+
 def test_compare_goes_through_the_versions_in_natural_order(conn: Conn) -> None:
     lamps = section("house/lamps", block("Lamps."))
     other = section("garden", block("Ferns."))

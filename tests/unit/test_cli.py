@@ -1,3 +1,4 @@
+import json
 import re
 from collections.abc import Callable
 from contextlib import nullcontext
@@ -10,8 +11,9 @@ from typer.testing import CliRunner
 from grounded_docs import cli
 from grounded_docs.agent.loop import AnswerError, QuestionError, VersionError
 from grounded_docs.cli import _answer_text, _shown, app
+from grounded_docs.diffing.answers import AnswerDiff
 from grounded_docs.domain.answer import Answer, Citation, Claim, Validation
-from grounded_docs.domain.document import Chunk, ScoredChunk
+from grounded_docs.domain.document import Block, Chunk, Document, ScoredChunk, Section
 from grounded_docs.domain.usage import Usage
 from grounded_docs.llm.base import LLMRequest, Message, ProviderError
 from grounded_docs.llm.budget import Budget, BudgetExceededError
@@ -309,6 +311,7 @@ def ask_wiring(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
         def __init__(self, max_tokens: int, max_seconds: float) -> None:
             seen["caps"] = (max_tokens, max_seconds)
             seen["budget"] = self
+            seen.setdefault("budgets", []).append(self)
             super().__init__(max_tokens, max_seconds)
 
     class FakeTools:
@@ -530,3 +533,230 @@ def test_an_unexpected_value_error_is_not_a_usage_error(ask_wiring: dict[str, An
 
     assert result.exit_code == 1
     assert isinstance(result.exception, ValueError)
+
+
+def _version(version: str, **texts: str) -> Document:
+    sections = tuple(
+        Section(
+            section_id=name,
+            heading_path=(name,),
+            blocks=(Block(kind="paragraph", text=text, page=4, hidden_suspect=False),),
+        )
+        for name, text in texts.items()
+    )
+    return Document(version=version, sections=sections)
+
+
+STORED = {
+    "v1": _version("v1", ferns="Ferns need 1 cup.", moss="Moss is soft.", lamps="Old lamps."),
+    "v2": _version("v2", ferns="Ferns need 2 cups.", moss="Moss is soft.", rugs="Red rugs."),
+}
+CHANGED = "v1 to v2: 3 of 4 sections differ\n\nchanged  ferns\nremoved  lamps\nadded    rugs\n"
+
+
+def _cited(version: str, section_id: str) -> Answer:
+    quote = next(s for s in STORED[version].sections if s.section_id == section_id).text
+    citation = Citation(doc_version=version, page=4, section_id=section_id, quote=quote)
+    return _answered(f"It is {version}.", "Claim.", citation)
+
+
+@pytest.fixture
+def diff_wiring(ask_wiring: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """`ask_wiring` with two stored versions; the question says which answers it gets."""
+
+    class FakeConn:
+        def commit(self) -> None:
+            ask_wiring["committed"] = True
+
+    def answer(question: str, version: str, **kwargs: object) -> Answer:
+        assert ask_wiring["committed"]
+        ask_wiring.setdefault("asked", []).append((question, version))
+        if question in ("About moss?", "About\nmoss?"):
+            return _cited(version, "moss")
+        if question == "Stored again?":
+            other = Citation(doc_version=version, page=4, section_id="moss", quote="Not there.")
+            return _answered("It is.", "Claim.", other)
+        if question == "No index?":
+            raise VersionError("version 'v1' cannot be searched")
+        if question == "Unstable?":
+            return _cited(version, "moss") if version == "v1" else _not_in_docs()
+        if question == "Fails?" and version == "v2":
+            raise AnswerError("no\nanswer")
+        if question == "Down?":
+            ask_wiring["written"] = Path("out.jsonl").read_text(encoding="utf-8")
+            raise ProviderError("Ollama is not reachable")
+        return _cited(version, "ferns")
+
+    ask_wiring["answer"] = answer
+    monkeypatch.setattr(cli, "connect", lambda settings: nullcontext(FakeConn()))
+    monkeypatch.setattr(cli, "load_document", lambda conn, version: STORED.get(version))
+    return ask_wiring
+
+
+def _file(*questions: tuple[str, str, list[str]]) -> str:
+    entries = [{"id": i, "question": q, "sections": s} for i, q, s in questions]
+    Path("questions.json").write_text(json.dumps(entries), encoding="utf-8")
+    return "questions.json"
+
+
+def _diff(*args: str) -> Any:
+    return CliRunner().invoke(app, ["diff", "--from", "v1", "--to", "v2", *args])
+
+
+def test_diff_without_questions_uses_no_model(
+    diff_wiring: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise AssertionError("no model may be made")
+
+    monkeypatch.setattr(cli, "OllamaProvider", refuse)
+    monkeypatch.setattr(cli, "OllamaEmbedder", refuse)
+
+    result = _diff()
+
+    assert (result.exit_code, result.stdout) == (0, CHANGED)
+
+
+def test_diff_of_equal_versions_prints_one_line(
+    diff_wiring: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    same = {v: STORED["v1"].model_copy(update={"version": v}) for v in STORED}
+    monkeypatch.setattr(cli, "load_document", lambda conn, version: same[version])
+
+    assert _diff().stdout == "v1 to v2: 0 of 3 sections differ\n"
+
+
+def test_diff_prints_each_result_and_the_totals(diff_wiring: dict[str, Any]) -> None:
+    questions = _file(
+        ("Q-1", "About ferns?", ["ferns"]),
+        ("Q-2", "Fails?", ["ferns"]),
+        ("Q-3", "About\nmoss?", []),
+        ("Q-4", "Unstable?", []),
+    )
+
+    result = _diff("--questions", questions, "--out", "out.jsonl")
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.startswith(CHANGED + "\nquestions: 2 about these sections, and 2")
+    assert result.stdout.split("of the 2 others as a control\n", 1)[1] == (
+        "\nQ-1 changed: About ferns?\n\n"
+        "v1: answered\n   | It is v1.\n1. Claim.\n"
+        "   v1, page 4, ferns, not the same in v2\n   | Ferns need 1 cup.\n\n"
+        "v2: answered\n   | It is v2.\n1. Claim.\n"
+        "   v2, page 4, ferns, not the same in v1\n   | Ferns need 2 cups.\n"
+        "\nQ-2 failed: Fails?\n   v2: no answer\n"
+        "\nQ-3 unchanged: About moss?\n"
+        "\nQ-4 unstable: Unstable?\n\n"
+        "v1: answered\n   | It is v1.\n1. Claim.\n"
+        "   v1, page 4, moss\n   | Moss is soft.\n\n"
+        "v2: not_in_docs\n   | The docs do not say.\n"
+        "\nchanged 1, unchanged 1, unstable 1, failed 1\n"
+        "control questions: changed 0 of 2\n"
+        f"{result.stdout.splitlines()[-1]}\n"
+    )
+    # Of the seven answers that exist.
+    assert result.stdout.splitlines()[-1] == (
+        "8638 input and 392 output tokens, 196.7 s, qwen3.5:9b-q4_K_M"
+    )
+    lines = Path("out.jsonl").read_text(encoding="utf-8").splitlines()
+    written = [AnswerDiff.model_validate_json(line) for line in lines]
+    assert [r.outcome for r in written] == ["changed", "failed", "unchanged", "unstable"]
+    assert len({id(budget) for budget in diff_wiring["budgets"]}) == 8
+
+
+def test_diff_writes_each_result_before_the_next_question(diff_wiring: dict[str, Any]) -> None:
+    questions = _file(("Q-1", "About ferns?", ["ferns"]), ("Q-2", "Down?", ["ferns"]))
+
+    result = _diff("--questions", questions, "--out", "out.jsonl")
+
+    assert result.exit_code == 1
+    assert result.stderr == "error: Ollama is not reachable\n"
+    assert "Q-1 changed" in result.stdout
+    assert len(diff_wiring["written"].splitlines()) == 1
+    assert Path("out.jsonl").read_text(encoding="utf-8") == diff_wiring["written"]
+
+
+def test_diff_ends_if_the_documentation_changed_during_the_run(
+    diff_wiring: dict[str, Any],
+) -> None:
+    result = _diff("--questions", _file(("Q-1", "Stored again?", [])))
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit)
+    assert "the stored documentation changed during the run" in result.stderr
+
+
+def test_diff_of_a_version_without_an_index_is_a_usage_error(diff_wiring: dict[str, Any]) -> None:
+    result = _diff("--questions", _file(("Q-1", "No index?", [])), "--out", "out.jsonl")
+
+    assert result.exit_code == 2
+    assert not Path("out.jsonl").exists()  # an empty file would stop the next run
+    assert "cannot be searched; run `gdocs ingest` and `gdocs index` first" in _words(result.output)
+
+
+def test_diff_takes_the_model_and_the_control_count(diff_wiring: dict[str, Any]) -> None:
+    questions = _file(("Q-1", "About moss?", []), ("Q-2", "Unstable?", []))
+
+    result = _diff("--questions", questions, "--control", "1", "--model", "flag-model")
+
+    assert result.exit_code == 0, result.output
+    assert "questions: 0 about these sections, and 1 of the 2 others as a control" in result.stdout
+    assert diff_wiring["model"] == "flag-model"
+    assert result.stdout.splitlines()[-1].endswith(", flag-model")
+
+
+@pytest.mark.parametrize("option", ["--from", "--to"])
+def test_diff_of_a_version_that_is_not_stored(diff_wiring: dict[str, Any], option: str) -> None:
+    args = {"--from": "v1", "--to": "v2"} | {option: "v9"}
+    code, output = run("diff", *(part for pair in args.items() for part in pair))
+
+    assert code == 2
+    assert option in output
+    assert "'v9' is not stored; run `gdocs ingest`" in _words(output)
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [("not json", "Invalid JSON"), (None, "names section nowhere")],
+)
+def test_diff_with_a_bad_questions_file(
+    diff_wiring: dict[str, Any], text: str | None, said: str
+) -> None:
+    questions = _file(("Q-1", "About?", ["nowhere"]))
+    if text is not None:
+        Path(questions).write_text(text, encoding="utf-8")
+
+    result = _diff("--questions", questions, "--out", "out.jsonl")
+
+    assert result.exit_code == 2
+    assert isinstance(result.exception, SystemExit)
+    assert "--questions" in _words(result.output)
+    assert said in _words(result.output)
+    assert not Path("out.jsonl").exists()
+
+
+@pytest.mark.parametrize(
+    ("args", "said"),
+    [
+        (("--out", "out.jsonl"), "it needs --questions"),
+        (("--control", "-1"), "--control"),
+        (("--questions", "missing.json"), "does not exist"),
+    ],
+)
+def test_diff_usage_errors(diff_wiring: dict[str, Any], args: tuple[str, ...], said: str) -> None:
+    result = _diff(*args)
+
+    assert result.exit_code == 2
+    assert said in _words(result.output)
+
+
+@pytest.mark.parametrize("path", ["no/such/out.jsonl", "questions.json"])
+def test_diff_with_an_out_path_that_cannot_be_a_new_file(
+    diff_wiring: dict[str, Any], path: str
+) -> None:
+    result = _diff("--questions", _file(), "--out", path)
+
+    assert result.exit_code == 2
+    assert "--out" in _words(result.output)
+    assert "asked" not in diff_wiring
+    assert Path("questions.json").read_text(encoding="utf-8") == "[]"
