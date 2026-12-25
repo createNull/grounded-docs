@@ -1,3 +1,4 @@
+import json
 import re
 from collections.abc import Sequence
 
@@ -5,15 +6,18 @@ import psycopg
 import pytest
 from pydantic import JsonValue
 
+from grounded_docs.agent.loop import answer_question
 from grounded_docs.agent.tools import DocumentTools, ToolResult
 from grounded_docs.config import DatabaseSettings
+from grounded_docs.domain.answer import Citation
 from grounded_docs.domain.document import Block, Document, SearchMode, Section, Strategy
 from grounded_docs.domain.text import visible_text
 from grounded_docs.llm.base import ProviderError, ToolCall
+from grounded_docs.llm.budget import Budget, BudgetGuard
 from grounded_docs.retrieval.indexing import index_version
 from grounded_docs.store import repository as repo
 from grounded_docs.store.db import Conn, connect
-from tests.fakes import FakeEmbedder
+from tests.fakes import FakeEmbedder, FakeProvider, reply
 
 pytestmark = pytest.mark.integration
 
@@ -318,3 +322,41 @@ def test_no_transaction_stays_open(test_settings: DatabaseSettings) -> None:
         with connect(test_settings) as cleanup:
             cleanup.execute("DELETE FROM documents WHERE version = %s", (version,))
             cleanup.execute("DELETE FROM embedding_cache WHERE model_id = %s", (model,))
+
+
+def test_a_section_is_read_by_version_and_id(stored: Conn) -> None:
+    tools = document_tools(stored)
+    assert tools.section("v1", "house/lamps") == section("house/lamps", *LAMPS)
+    assert tools.section("v1", "house/roof") is None
+    assert tools.section("v9", "house/lamps") is None
+
+
+def test_the_loop_answers_from_the_stored_documents(stored: Conn) -> None:
+    quote = "each lamp has a brass SWITCH. spare bulbs"
+    draft = {
+        "claims": [
+            {
+                "text": "Lamps have a switch.",
+                "citations": [{"section_id": "house/lamps", "quote": quote}],
+            }
+        ],
+        "status": "answered",
+        "answer_text": "Each lamp has a switch.",
+    }
+    call = ToolCall(name="search_docs", arguments={"query": "brass lamp", "version": "v1"})
+    provider = FakeProvider([reply("", call), reply("DONE"), reply(json.dumps(draft))])
+    guard = BudgetGuard(provider, Budget(max_tokens=100_000, max_seconds=60))
+
+    answer = answer_question(
+        "Do lamps have a switch?", "v1", provider=guard, documents=document_tools(stored)
+    )
+
+    assert "brass switch" in provider.requests[1].messages[-1].content
+    assert answer.claims[0].citations == (
+        Citation(
+            doc_version="v1",
+            page=1,
+            section_id="house/lamps",
+            quote="Each lamp has a brass switch.\n\nSpare bulbs",
+        ),
+    )
