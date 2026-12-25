@@ -7,6 +7,7 @@ import pytest
 from grounded_docs.agent import draft as draft_module
 from grounded_docs.agent import loop
 from grounded_docs.agent.draft import draft_schema
+from grounded_docs.agent.prompts import load_prompts
 from grounded_docs.agent.tools import MAX_QUERY_CHARS, TOOLS, ErrorCode, ToolResult
 from grounded_docs.domain.answer import Answer, Citation
 from grounded_docs.domain.document import Block, Section
@@ -123,6 +124,7 @@ def test_the_search_comes_first_and_the_answer_is_cited() -> None:
     assert documents.calls == list(calls)
     one, two, last = provider.requests
     assert [m.role for m in one.messages] == ["system", "user"]
+    assert one.messages[0].content == load_prompts(loop.PROMPT_VERSION).system
     assert one.messages[1].content == (
         'Documentation version: "v1"\nQuestion: How often do I water the ferns?\n'
     )
@@ -142,7 +144,7 @@ def test_the_search_comes_first_and_the_answer_is_cited() -> None:
     assert answer.claims[0].citations == (
         Citation(doc_version="v1", page=3, section_id="garden/ferns", quote="every Sunday"),
     )
-    assert (answer.model_id, answer.prompt_version) == ("fake-model", "v1")
+    assert (answer.model_id, answer.prompt_version) == ("fake-model", loop.PROMPT_VERSION)
     assert (answer.usage.input_tokens, answer.usage.output_tokens) == (120, 30)
     assert len(answer.trace_id) == 32
     assert answer.trace_id != ask(FakeProvider([*SEARCHED, reply(draft())])).trace_id

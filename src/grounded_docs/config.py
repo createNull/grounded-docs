@@ -46,8 +46,8 @@ class AgentSettings(BaseSettings):
 
 
 class BudgetSettings(BaseSettings):
-    """GDOCS_MAX_TOKENS and GDOCS_MAX_SECONDS, per run (one question). The defaults are first
-    guesses until T4.7 measures real runs."""
+    """GDOCS_MAX_TOKENS and GDOCS_MAX_SECONDS, per run (one question). The defaults are several
+    times what the longest run of the smoke test (T4.7) took."""
 
     model_config = SettingsConfigDict(
         env_prefix="GDOCS_", env_file=".env", env_ignore_empty=True, extra="ignore"

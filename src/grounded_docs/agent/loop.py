@@ -22,7 +22,7 @@ from grounded_docs.domain.usage import Usage
 from grounded_docs.llm.base import LLMRequest, LLMResponse, Message, ProviderError, ToolCall
 from grounded_docs.llm.budget import BudgetGuard
 
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
 MAX_STEPS = 6  # model calls of the search
 MAX_TOOL_CALLS = 8  # of a whole run; the search that the loop makes itself may come on top
 STEP_TOKENS = 600
