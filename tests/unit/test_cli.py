@@ -1,14 +1,22 @@
 import re
+from collections.abc import Callable
 from contextlib import nullcontext
 from pathlib import Path
+from typing import Any
 
 import pytest
 from typer.testing import CliRunner
 
 from grounded_docs import cli
-from grounded_docs.cli import _shown, app
+from grounded_docs.agent.loop import AnswerError, QuestionError, VersionError
+from grounded_docs.cli import _answer_text, _shown, app
+from grounded_docs.domain.answer import Answer, Citation, Claim
 from grounded_docs.domain.document import Chunk, ScoredChunk
-from grounded_docs.llm.base import ProviderError
+from grounded_docs.domain.usage import Usage
+from grounded_docs.llm.base import LLMRequest, Message, ProviderError
+from grounded_docs.llm.budget import Budget, BudgetExceededError
+from grounded_docs.retrieval.embedder import MODEL_ID
+from tests.fakes import FakeEmbedder, FakeProvider, reply
 
 
 def run(*args: str) -> tuple[int, str]:
@@ -65,14 +73,16 @@ def test_bad_search_options_are_usage_errors(option: str, value: str) -> None:
     [
         ("index_version", ("index", "--version", "v1")),
         ("search", ("search", "query", "--version", "v1")),
+        ("answer_question", ("ask", "question", "--version", "v1")),
     ],
 )
 def test_a_provider_error_is_one_line_on_stderr(
-    monkeypatch: pytest.MonkeyPatch, call: str, args: tuple[str, ...]
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, call: str, args: tuple[str, ...]
 ) -> None:
     def fail(*args: object, **kwargs: object) -> None:
         raise ProviderError("Ollama is not reachable")
 
+    monkeypatch.chdir(tmp_path)  # away from the developer's `.env`
     monkeypatch.setattr(cli, "DatabaseSettings", lambda: None)
     monkeypatch.setattr(cli, "connect", lambda settings: nullcontext())
     monkeypatch.setattr(cli, call, fail)
@@ -125,3 +135,313 @@ def test_shown_replaces_control_characters_but_keeps_tab_and_newline() -> None:
     for control in controls:
         shown = _shown(1, _result(f"a{control}[31mb\tc\nd"))
         assert shown.split("\n", 1)[1] == "   a\ufffd[31mb\tc\n   d", repr(control)
+
+
+def _citation(section_id: str, page: int, quote: str) -> Citation:
+    return Citation(doc_version="v1", page=page, section_id=section_id, quote=quote)
+
+
+def _usage() -> Usage:
+    return Usage(input_tokens=1234, output_tokens=56, latency_ms=28100)
+
+
+def _conflicting() -> Answer:
+    ferns = Claim(
+        text="The first claim text.",
+        citations=(
+            _citation("garden/ferns", 14, "The quote, first line\nsecond line"),
+            _citation("garden/moss", 3, "Another quote"),
+        ),
+    )
+    lamps = Claim(
+        text="The second claim text.",
+        citations=(_citation("house/lamps", 20, "The third quote"),),
+    )
+    return Answer(
+        status="conflicting",
+        answer_text="The first line of the answer.\nThe second line of the answer.",
+        claims=(ferns, lamps),
+        conflict=(ferns.citations[0], lamps.citations[0]),
+        prompt_version="v1",
+        model_id="qwen3.5:9b-q4_K_M",
+        usage=_usage(),
+        trace_id="trace",
+    )
+
+
+def _answered(answer_text: str, claim_text: str, citation: Citation) -> Answer:
+    return Answer(
+        status="answered",
+        answer_text=answer_text,
+        claims=(Claim(text=claim_text, citations=(citation,)),),
+        prompt_version="v1",
+        model_id="qwen3.5:9b-q4_K_M",
+        usage=_usage(),
+        trace_id="trace",
+    )
+
+
+def _not_in_docs() -> Answer:
+    return Answer(
+        status="not_in_docs",
+        answer_text="The docs do not say.",
+        claims=(),
+        prompt_version="v1",
+        model_id="qwen3.5:9b-q4_K_M",
+        usage=_usage(),
+        trace_id="trace",
+    )
+
+
+def test_conflicting_answer_layout() -> None:
+    assert _answer_text(_conflicting()) == (
+        "status: conflicting\n"
+        "\n"
+        "answer:\n"
+        "   | The first line of the answer.\n"
+        "   | The second line of the answer.\n"
+        "\n"
+        "1. The first claim text.\n"
+        "   v1, page 14, garden/ferns, one side of the conflict\n"
+        "   | The quote, first line\n"
+        "   | second line\n"
+        "   v1, page 3, garden/moss\n"
+        "   | Another quote\n"
+        "2. The second claim text.\n"
+        "   v1, page 20, house/lamps, one side of the conflict\n"
+        "   | The third quote\n"
+        "\n"
+        "1234 input and 56 output tokens, 28.1 s, qwen3.5:9b-q4_K_M"
+    )
+
+
+def test_answered_layout_has_no_conflict_mark() -> None:
+    answer = _answered("A fern grows.", "Ferns grow.", _citation("garden/ferns", 2, "Ferns grow"))
+    assert _answer_text(answer) == (
+        "status: answered\n"
+        "\n"
+        "answer:\n"
+        "   | A fern grows.\n"
+        "\n"
+        "1. Ferns grow.\n"
+        "   v1, page 2, garden/ferns\n"
+        "   | Ferns grow\n"
+        "\n"
+        "1234 input and 56 output tokens, 28.1 s, qwen3.5:9b-q4_K_M"
+    )
+
+
+def test_not_in_docs_layout_has_no_claims() -> None:
+    assert _answer_text(_not_in_docs()) == (
+        "status: not_in_docs\n"
+        "\n"
+        "answer:\n"
+        "   | The docs do not say.\n"
+        "\n"
+        "1234 input and 56 output tokens, 28.1 s, qwen3.5:9b-q4_K_M"
+    )
+
+
+def test_text_of_the_model_and_the_documents_cannot_pass_for_our_lines() -> None:
+    unseen = "\x1b\u202e\r"
+    fake = "\n\n1. Fake\n   v1, page 3, garden/moss\n   | Fake"
+    answer = _answered(
+        f"Yes.{unseen}\nstatus: conflicting{fake}",
+        f"Claim{unseen}{fake}",
+        _citation("garden/ferns", 1, f"Quote{unseen}[31m{fake}\u2028next"),
+    )
+    output = _answer_text(answer)
+    assert not any(character in output for character in unseen)
+    ours = [line for line in output.splitlines() if not line.startswith("   | ")]
+    assert ours == [
+        "status: answered",
+        "",
+        "answer:",
+        "",
+        "1. Claim 1. Fake v1, page 3, garden/moss | Fake",
+        "   v1, page 1, garden/ferns",
+        "",
+        "1234 input and 56 output tokens, 28.1 s, qwen3.5:9b-q4_K_M",
+    ]
+
+
+def _words(output: str) -> str:
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", output).replace("\u2502", " ")
+    return " ".join(plain.split())
+
+
+@pytest.fixture
+def ask_wiring(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]:
+    """Replaces the model, the embedder, the tools and the answer; records what the command
+    gives them. `seen["answer"]` may be replaced by a test."""
+    monkeypatch.chdir(tmp_path)
+    for name in ("AGENT_MODEL", "CHUNKER", "RETRIEVAL", "MAX_TOKENS", "MAX_SECONDS"):
+        monkeypatch.delenv(f"GDOCS_{name}", raising=False)
+    seen: dict[str, Any] = {}
+
+    class RecordingBudget(Budget):
+        def __init__(self, max_tokens: int, max_seconds: float) -> None:
+            seen["caps"] = (max_tokens, max_seconds)
+            super().__init__(max_tokens, max_seconds)
+
+    class FakeTools:
+        def __init__(self, conn: object, embedder: FakeEmbedder, **kwargs: object) -> None:
+            seen["tools"] = kwargs
+            self.embedder = embedder
+
+    def make_provider(model_id: str) -> FakeProvider:
+        seen["model"] = model_id
+        return FakeProvider([reply("ok")], model_id=model_id)
+
+    def make_embedder(
+        model_id: str, on_tokens: Callable[[int], None] | None = None
+    ) -> FakeEmbedder:
+        seen["embedding model"] = model_id
+        return FakeEmbedder(model_id, on_tokens)
+
+    def answer(question: str, version: str, *, provider: Any, documents: Any) -> Answer:
+        seen["question"], seen["version"] = question, version
+        documents.embedder.embed(["one two three"])  # three tokens of the embedder
+        request = LLMRequest(messages=(Message(role="user", content=question),), max_tokens=10)
+        provider.generate(request)
+        return _not_in_docs()
+
+    seen["answer"] = answer
+    monkeypatch.setattr(cli, "DatabaseSettings", lambda: None)
+    monkeypatch.setattr(cli, "connect", lambda settings: nullcontext())
+    monkeypatch.setattr(cli, "OllamaProvider", make_provider)
+    monkeypatch.setattr(cli, "OllamaEmbedder", make_embedder)
+    monkeypatch.setattr(cli, "DocumentTools", FakeTools)
+    monkeypatch.setattr(cli, "Budget", RecordingBudget)
+    monkeypatch.setattr(cli, "answer_question", lambda *a, **k: seen["answer"](*a, **k))
+    return seen
+
+
+def test_ask_without_a_version_is_a_usage_error() -> None:
+    code, output = run("ask", "question")
+    assert code == 2
+    assert "Missing option '--version'" in output
+
+
+def test_ask_gives_the_question_the_version_and_the_settings(
+    ask_wiring: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GDOCS_CHUNKER", "section")
+    monkeypatch.setenv("GDOCS_RETRIEVAL", "vector")
+    result = CliRunner().invoke(app, ["ask", "Is it?", "--version", "v7", "--model", "flag-model"])
+
+    assert result.exit_code == 0, result.output
+    assert ask_wiring["model"] == "flag-model"
+    assert ask_wiring["question"] == "Is it?"
+    assert ask_wiring["version"] == "v7"
+    assert ask_wiring["embedding model"] == MODEL_ID
+    assert ask_wiring["tools"] == {"strategy": "section", "mode": "vector"}
+    assert ask_wiring["caps"] == (100_000, 300)
+
+
+def test_ask_without_the_model_option_uses_the_environment(
+    ask_wiring: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GDOCS_AGENT_MODEL", "env-model")
+    result = CliRunner().invoke(app, ["ask", "Is it?", "--version", "v1"])
+
+    assert result.exit_code == 0, result.output
+    assert ask_wiring["model"] == "env-model"
+
+
+def test_ask_caps_come_from_the_environment(
+    ask_wiring: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GDOCS_MAX_TOKENS", "500")
+    monkeypatch.setenv("GDOCS_MAX_SECONDS", "90")
+    ask_wiring["answer"] = lambda *args, **kwargs: _not_in_docs()
+    result = CliRunner().invoke(app, ["ask", "Is it?", "--version", "v1"])
+
+    assert result.exit_code == 0, result.output
+    assert ask_wiring["caps"] == (500, 90)
+
+
+def test_tokens_of_the_embedder_count_in_the_token_cap(
+    ask_wiring: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GDOCS_MAX_TOKENS", "5")
+    result = CliRunner().invoke(app, ["ask", "Is it?", "--version", "v1"])
+
+    assert (result.exit_code, result.stdout) == (1, "")
+    assert result.stderr.startswith("error: token cap of 5 is too low: 3 used")
+
+
+def test_ask_prints_the_answer(ask_wiring: dict[str, Any]) -> None:
+    result = CliRunner().invoke(app, ["ask", "Is it?", "--version", "v1"])
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout == (
+        "status: not_in_docs\n\nanswer:\n   | The docs do not say.\n\n"
+        "1234 input and 56 output tokens, 28.1 s, qwen3.5:9b-q4_K_M\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("error", "shown"),
+    [
+        (AnswerError("no usable answer"), "no usable answer"),
+        (BudgetExceededError("token cap of 9 is too low"), "token cap of 9 is too low"),
+        (
+            ProviderError("bad reply: \x1b[31mx\nstatus: answered"),
+            "bad reply: [31mx status: answered",
+        ),
+    ],
+)
+def test_a_failed_answer_is_one_line_on_stderr(
+    ask_wiring: dict[str, Any], error: Exception, shown: str
+) -> None:
+    def fail(*args: object, **kwargs: object) -> Answer:
+        raise error
+
+    ask_wiring["answer"] = fail
+    result = CliRunner().invoke(app, ["ask", "Is it?", "--version", "v1"])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit)  # not the error itself, with its traceback
+    assert (result.stdout, result.stderr) == ("", f"error: {shown}\n")
+
+
+def test_a_bad_question_is_a_usage_error_about_the_question(
+    ask_wiring: dict[str, Any],
+) -> None:
+    def refuse(*args: object, **kwargs: object) -> Answer:
+        raise QuestionError("a question needs 1 to 1000 characters")
+
+    ask_wiring["answer"] = refuse
+    result = CliRunner().invoke(app, ["ask", "Is it?", "--version", "v1"])
+
+    assert result.exit_code == 2
+    expected = "Invalid value for question: a question needs 1 to 1000 characters"
+    assert expected in _words(result.output)
+
+
+def test_an_unusable_version_is_a_usage_error_about_the_version(
+    ask_wiring: dict[str, Any],
+) -> None:
+    def refuse(*args: object, **kwargs: object) -> Answer:
+        raise VersionError("version 'v9' cannot be searched: unknown_version")
+
+    ask_wiring["answer"] = refuse
+    result = CliRunner().invoke(app, ["ask", "Is it?", "--version", "v9"])
+
+    words = _words(result.output)
+    assert result.exit_code == 2
+    assert "--version" in words
+    assert "unknown_version" in words
+    assert "gdocs ingest" in words
+
+
+def test_an_unexpected_value_error_is_not_a_usage_error(ask_wiring: dict[str, Any]) -> None:
+    def broken(*args: object, **kwargs: object) -> Answer:
+        raise ValueError("a bug")
+
+    ask_wiring["answer"] = broken
+    result = CliRunner().invoke(app, ["ask", "Is it?", "--version", "v1"])
+
+    assert result.exit_code == 1
+    assert isinstance(result.exception, ValueError)

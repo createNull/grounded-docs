@@ -8,11 +8,21 @@ from typing import Annotated, NoReturn
 
 import typer
 
-from grounded_docs.config import DatabaseSettings, RetrievalSettings
+from grounded_docs.agent.loop import (
+    AnswerError,
+    QuestionError,
+    VersionError,
+    answer_question,
+)
+from grounded_docs.agent.tools import DocumentTools
+from grounded_docs.config import AgentSettings, BudgetSettings, DatabaseSettings, RetrievalSettings
+from grounded_docs.domain.answer import Answer
 from grounded_docs.domain.document import ScoredChunk, SearchMode, Strategy
+from grounded_docs.domain.text import visible_text
 from grounded_docs.ingest.pdf import PdfSource
-from grounded_docs.llm.adapters.ollama import OllamaEmbedder
+from grounded_docs.llm.adapters.ollama import OllamaEmbedder, OllamaProvider
 from grounded_docs.llm.base import ProviderError
+from grounded_docs.llm.budget import Budget, BudgetExceededError, BudgetGuard
 from grounded_docs.retrieval.embedder import MODEL_ID
 from grounded_docs.retrieval.indexing import UnknownVersionError, index_version
 from grounded_docs.retrieval.search import NotIndexedError, search
@@ -116,9 +126,74 @@ def search_command(
     typer.echo("\n".join(blocks))
 
 
-def _fail(error: ProviderError) -> NoReturn:
-    typer.echo(f"error: {error}", err=True)
+@app.command()
+def ask(
+    question: Annotated[str, typer.Argument(help="The question to answer.")],
+    version: Annotated[str, typer.Option(help="The stored documentation version to answer from.")],
+    model: Annotated[
+        str | None,
+        typer.Option(help="The chat model. Default: GDOCS_AGENT_MODEL."),
+    ] = None,
+) -> None:
+    """Answer a question from a version, with the passages that support the answer."""
+    budget_settings = BudgetSettings()
+    budget = Budget(budget_settings.max_tokens, budget_settings.max_seconds)
+    provider = BudgetGuard(OllamaProvider(model or AgentSettings().agent_model), budget)
+    embedder = OllamaEmbedder(MODEL_ID, on_tokens=budget.add_tokens)
+    retrieval = RetrievalSettings()
+    with connect(DatabaseSettings()) as conn:
+        documents = DocumentTools(
+            conn, embedder, strategy=retrieval.chunker, mode=retrieval.retrieval
+        )
+        try:
+            answer = answer_question(question, version, provider=provider, documents=documents)
+        except QuestionError as error:
+            raise typer.BadParameter(str(error), param_hint="question") from None
+        except VersionError as error:
+            message = f"{error}; run `gdocs ingest` and `gdocs index` first"
+            raise typer.BadParameter(message, param_hint="--version") from None
+        except (AnswerError, BudgetExceededError, ProviderError) as error:
+            _fail(error)
+    typer.echo(_answer_text(answer))
+
+
+def _fail(error: Exception) -> NoReturn:
+    # An error of Ollama can hold text of the model.
+    typer.echo(f"error: {_one_line(str(error))}", err=True)
     raise typer.Exit(1)
+
+
+def _answer_text(answer: Answer) -> str:
+    """The answer, its claims with their citations, and the cost. All text of the model and of the
+    documents is marked or put on one line, or it could pass for a checked citation."""
+    sides = answer.conflict or ()
+    text = f"status: {answer.status}\n\nanswer:\n{_marked(answer.answer_text)}\n"
+    if answer.claims:
+        lines: list[str] = []
+        for rank, claim in enumerate(answer.claims, 1):
+            lines.append(f"{rank}. {_one_line(claim.text)}")
+            for citation in claim.citations:
+                conflict = ", one side of the conflict" if citation in sides else ""
+                lines.append(
+                    f"   {citation.doc_version}, page {citation.page},"
+                    f" {citation.section_id}{conflict}"
+                )
+                lines.append(_marked(citation.quote))
+        text += "\n" + "\n".join(lines) + "\n"
+    usage = answer.usage
+    seconds = usage.latency_ms / 1000
+    return (
+        f"{text}\n{usage.input_tokens} input and {usage.output_tokens} output tokens,"
+        f" {seconds:.1f} s, {answer.model_id}"
+    )
+
+
+def _marked(text: str) -> str:
+    return textwrap.indent(visible_text(text), "   | ", lambda line: True)
+
+
+def _one_line(text: str) -> str:
+    return " ".join(visible_text(text).split())
 
 
 def _shown(rank: int, result: ScoredChunk) -> str:

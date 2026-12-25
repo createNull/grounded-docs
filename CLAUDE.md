@@ -19,6 +19,7 @@ The task list lives in `PLAN.md` (local only, not committed). Start every sessio
 | `uv run gdocs ingest PATH --version v1` | Store a PDF as one documentation version (needs `make migrate`) |
 | `uv run gdocs index --version v1` | Chunk an ingested version and embed the chunks (needs Ollama and `ollama pull nomic-embed-text:v1.5`) |
 | `uv run gdocs search "QUERY" --version v1` | Print the chunks of an indexed version that match a query best (needs Ollama, except with `--mode keyword`) |
+| `uv run gdocs ask "QUESTION" --version v1` | Answer a question from an indexed version, with checked citations (needs Ollama and the agent model of `docs/adr/0004-local-models.md`, or `--model NAME`) |
 | `make corpus` | Rebuild the synthetic corpus PDFs (dev only) |
 | `make eval-smoke` / `make eval-full` | Run evals on local models (token- and time-capped) |
 | `make eval-estimate` | Project the run time of a full eval run |

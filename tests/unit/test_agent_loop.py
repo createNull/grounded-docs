@@ -506,6 +506,8 @@ def test_the_asked_version_that_cannot_be_searched_is_an_error(code: ErrorCode) 
         ask(FakeProvider([reply("no call")]), FakeDocuments(failed(code)))
     with pytest.raises(loop.VersionError, match=code):
         ask(FakeProvider([reply("", search(version="v1\u200b"))]), FakeDocuments(failed(code)))
+    with pytest.raises(loop.VersionError, match=code):
+        ask(FakeProvider([reply("", search())]), FakeDocuments(failed(code)), version="v1\u200b")
 
 
 def test_another_version_that_cannot_be_searched_goes_to_the_model() -> None:
@@ -640,7 +642,7 @@ def test_a_question_with_braces_works() -> None:
 @pytest.mark.parametrize("question", ["", " \n", "\u200b", "q" * (loop.MAX_QUESTION_CHARS + 1)])
 def test_a_blank_or_too_long_question_is_refused(question: str) -> None:
     provider = FakeProvider([])
-    with pytest.raises(ValueError, match="1 to 1000 characters"):
+    with pytest.raises(loop.QuestionError, match="1 to 1000 characters"):
         ask(provider, question=question)
     assert provider.requests == []
 

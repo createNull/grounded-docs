@@ -44,6 +44,10 @@ class VersionError(Exception):
     """The asked version is not stored or has no search index."""
 
 
+class QuestionError(ValueError):
+    """The question is blank or too long."""
+
+
 class Documents(Protocol):
     def run(self, call: ToolCall) -> ToolResult: ...
 
@@ -194,11 +198,12 @@ def answer_question(
     question: str, version: str, *, provider: BudgetGuard, documents: Documents
 ) -> Answer:
     """The answer from one documentation version. Raises `AnswerError`, `VersionError`,
-    `ProviderError` or `BudgetExceededError`, and `ValueError` for a blank or too long question."""
+    `ProviderError`, `BudgetExceededError` or `QuestionError` (a blank or too long question)."""
     started = time.monotonic()
     question = visible_text(question).strip()
     if not 1 <= len(question) <= MAX_QUESTION_CHARS:
-        raise ValueError(f"a question needs 1 to {MAX_QUESTION_CHARS} characters")
+        raise QuestionError(f"a question needs 1 to {MAX_QUESTION_CHARS} characters")
+    version = visible_text(version)  # as the tools read it
     prompts = load_prompts(PROMPT_VERSION)
     messages = [
         Message(role="system", content=prompts.system),

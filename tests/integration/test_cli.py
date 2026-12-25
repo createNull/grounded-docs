@@ -1,4 +1,5 @@
 import hashlib
+import json
 import re
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -8,15 +9,17 @@ import psycopg
 import pytest
 from typer.testing import CliRunner
 
+from grounded_docs import cli
 from grounded_docs.cli import _shown, app
 from grounded_docs.config import DatabaseSettings
 from grounded_docs.domain.document import Chunk, SearchMode, Strategy
 from grounded_docs.ingest.pdf import PdfSource
+from grounded_docs.llm.base import ToolCall
 from grounded_docs.retrieval.embedder import MODEL_ID, QUERY_PREFIX
 from grounded_docs.retrieval.search import search
 from grounded_docs.store import repository as repo
 from grounded_docs.store.db import connect
-from tests.fakes import FakeEmbedder
+from tests.fakes import FakeEmbedder, FakeProvider, reply
 
 pytestmark = pytest.mark.integration
 
@@ -293,4 +296,70 @@ def test_search_of_a_version_that_is_not_indexed_is_a_usage_error(
     assert result.exit_code == 2
     assert f"{VERSION} has no index for fixed chunks" in words
     assert "gdocs index" in words
+    assert "Traceback" not in words
+
+
+@pytest.fixture
+def agent_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Set and not only cleared, because the command also reads the developer's `.env`."""
+    monkeypatch.setenv("GDOCS_AGENT_MODEL", "ask-test-model")
+    monkeypatch.setenv("GDOCS_CHUNKER", "fixed")
+    monkeypatch.setenv("GDOCS_RETRIEVAL", "hybrid")
+    monkeypatch.setenv("GDOCS_MAX_TOKENS", "100000")
+    monkeypatch.setenv("GDOCS_MAX_SECONDS", "300")
+
+
+def test_ask_answers_from_the_indexed_version(
+    indexed: None,
+    test_settings: DatabaseSettings,
+    agent_settings: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with connect(test_settings) as conn:
+        document = repo.load_document(conn, VERSION)
+    assert document is not None
+    section = next(found for found in document.sections if found.blocks)
+    quote = section.blocks[0].text
+    search_call = ToolCall(name="search_docs", arguments={"query": QUERY, "version": VERSION})
+    draft = {
+        "claims": [
+            {
+                "text": "Something is in the docs.",
+                "citations": [{"section_id": section.section_id, "quote": quote}],
+            }
+        ],
+        "status": "answered",
+        "answer_text": "It is.",
+    }
+    script = [reply("", search_call), reply("DONE"), reply(json.dumps(draft))]
+    monkeypatch.setattr(cli, "OllamaProvider", lambda model_id: FakeProvider(script, model_id))
+
+    result = runner.invoke(app, ["ask", "Is it there?", "--version", VERSION])
+
+    assert result.exit_code == 0, result.output
+    lines = result.output.splitlines()
+    assert lines[:3] == ["status: answered", "", "answer:"]
+    assert lines[3] == "   | It is."
+    assert lines[5] == "1. Something is in the docs."
+    assert lines[6] == f"   {VERSION}, page {section.blocks[0].page}, {section.section_id}"
+    assert lines[7:] == [f"   | {line}" for line in quote.split("\n")] + ["", lines[-1]]
+    assert re.fullmatch(r"30 input and 15 output tokens, \d+\.\d s, ask-test-model", lines[-1])
+
+
+def test_ask_of_an_unknown_version_is_a_usage_error(
+    cli_db: None,
+    fake_model: list[str],
+    agent_settings: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    search_call = ToolCall(name="search_docs", arguments={"query": QUERY, "version": "v9"})
+    monkeypatch.setattr(
+        cli, "OllamaProvider", lambda model_id: FakeProvider([reply("", search_call)], model_id)
+    )
+
+    result = runner.invoke(app, ["ask", "Is it there?", "--version", "v9"])
+
+    words = unboxed(result.output)
+    assert result.exit_code == 2
+    assert "unknown_version" in words
     assert "Traceback" not in words
