@@ -392,6 +392,10 @@ class DocumentTools:
             return ToolResult(content=render(asked, [message]), error=error.code)
         return ToolResult(content=render(asked, parts))
 
+    def section(self, version: str, section_id: str) -> Section | None:
+        with self._conn.transaction():
+            return load_section(self._conn, version, section_id)
+
     def _answer(self, arguments: _Arguments) -> list[str | Passage]:
         match arguments:
             case SearchArguments():
