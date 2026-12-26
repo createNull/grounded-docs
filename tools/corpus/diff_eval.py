@@ -21,7 +21,7 @@ from grounded_docs.diffing.answers import AnswerDiff, choose
 from grounded_docs.diffing.sections import SectionChange, changed_sections
 from grounded_docs.domain.answer import Answer, Citation
 from grounded_docs.domain.document import Document
-from grounded_docs.domain.text import visible_text
+from grounded_docs.evals.markdown import safe, table
 from grounded_docs.evals.retrieval import holds
 from grounded_docs.ingest.pdf import PdfSource
 from tools.corpus.changes import CHANGES_PATH
@@ -237,29 +237,18 @@ def record(
     }
 
 
-def _safe(text: str) -> str:
-    """Text of documents and models as data: one line, without a table border, a link with a text
-    of its own, an image or HTML."""
-    return re.sub(r"([\\`|<\[\]])", r"\\\1", " ".join(visible_text(text).split()))
-
-
-def _table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> list[str]:
-    lines = [header, ["---"] * len(header), *rows]
-    return [f"| {' | '.join(cells)} |" for cells in lines]
-
-
 def _section_part(truth: Truth) -> list[str]:
     found = [section_detected(entry, truth) for entry in truth.entries]
     rows = [
         [
             entry.change.type,
             ", ".join(entry.change.fact_ids),
-            ", ".join(map(_safe, entry.sections)),
+            ", ".join(map(safe, entry.sections)),
             "yes" if detected else "no",
         ]
         for entry, detected in zip(truth.entries, found, strict=True)
     ]
-    others = [f"- {c.kind}: {_safe(c.section_id)}" for c in other_sections(truth)]
+    others = [f"- {c.kind}: {safe(c.section_id)}" for c in other_sections(truth)]
     return [
         "## Sections",
         "",
@@ -267,7 +256,7 @@ def _section_part(truth: Truth) -> list[str]:
         "",
         f"Detected {sum(found)} of {len(found)} changes of the list.",
         "",
-        *_table(["change", "facts", "sections", "detected"], rows),
+        *table(["change", "facts", "sections", "detected"], rows),
         "",
         "Changed sections of no entry (real text changes without a changed fact):",
         "",
@@ -290,7 +279,7 @@ def _answer_part(truth: Truth, diffs: Sequence[AnswerDiff]) -> list[str]:
         f"Detected {detected} of the {asked_about} changes with an answered question."
         f" The list has {len(results)}.",
         "",
-        *_table(["change", "facts", "questions", "result"], rows),
+        *table(["change", "facts", "questions", "result"], rows),
     ]
 
 
@@ -306,7 +295,7 @@ def _false_part(truth: Truth, diffs: Sequence[AnswerDiff]) -> list[str]:
         "",
         "Reported as changed, but no passage that differs has a changed fact of the question.",
         "",
-        *_table(header, rows),
+        *table(header, rows),
     ]
 
 
@@ -318,15 +307,15 @@ def _status_part(truth: Truth, diffs: Sequence[AnswerDiff]) -> list[str]:
         wrong = [diff.question.id for diff, correct in checked if not correct[side]]
         rows.append([version, str(len(checked)), str(len(wrong)), ", ".join(wrong)])
     header = ["version", "answers", "with another status than expected", "which"]
-    return ["## Status of the answers", "", *_table(header, rows)]
+    return ["## Status of the answers", "", *table(header, rows)]
 
 
 def _unsettled_part(diffs: Sequence[AnswerDiff]) -> list[str]:
     lines = []
     for diff in diffs:
         if diff.outcome in ("unstable", "failed"):
-            error = f": {_safe(diff.error)}" if diff.error else ""
-            lines.append(f"- {_safe(diff.question.id)} {diff.outcome}{error}")
+            error = f": {safe(diff.error)}" if diff.error else ""
+            lines.append(f"- {safe(diff.question.id)} {diff.outcome}{error}")
     return ["## Unstable and failed questions", "", *(lines or ["none"])]
 
 
@@ -335,8 +324,8 @@ def _side_lines(version: str, answer: Answer, marked: Sequence[Citation], mark: 
     for claim in answer.claims:
         for c in claim.citations:
             lines.append(
-                f"  - page {c.page}, {_safe(c.section_id)}{mark if c in marked else ''}:"
-                f" {_safe(c.quote)}"
+                f"  - page {c.page}, {safe(c.section_id)}{mark if c in marked else ''}:"
+                f" {safe(c.quote)}"
             )
     return lines
 
@@ -346,7 +335,7 @@ def _changed_part(diffs: Sequence[AnswerDiff]) -> list[str]:
     for diff in diffs:
         if diff.outcome != "changed" or diff.old is None or diff.new is None:
             continue
-        head = f"### {_safe(diff.question.id)} ({diff.group}): {_safe(diff.question.question)}"
+        head = f"### {safe(diff.question.id)} ({diff.group}): {safe(diff.question.question)}"
         lines += ["", head, ""]
         lines += _side_lines("v1", diff.old, diff.gone, ", not the same in v2")
         lines += _side_lines("v2", diff.new, diff.added, ", not the same in v1")
@@ -389,9 +378,9 @@ def report(truth: Truth, diffs: Sequence[AnswerDiff], *, run_id: str, sha: str) 
         "",
         f"- Run: `{run_id}`",
         f"- Commit: `{sha}`",
-        f"- Agent model: {_safe(model)}",
-        f"- Validator: {_safe(validator)}",
-        f"- Prompt version: {_safe(prompt)}",
+        f"- Agent model: {safe(model)}",
+        f"- Validator: {safe(validator)}",
+        f"- Prompt version: {safe(prompt)}",
         f"- Questions about changed sections: {len(asked & truth.affected)}"
         f" of {len(truth.affected)}",
         f"- Control questions: {len(asked - truth.affected)}",

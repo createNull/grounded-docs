@@ -11,6 +11,7 @@ from typing import Any, get_args
 from pydantic import BaseModel, ConfigDict, Field
 
 from grounded_docs.domain.document import Chunk, SearchMode, Strategy
+from grounded_docs.evals.markdown import table
 from grounded_docs.retrieval.embedder import Embedder
 from grounded_docs.retrieval.search import RRF_CONSTANT, search
 from grounded_docs.store.db import Conn
@@ -226,11 +227,6 @@ def _mean(results: Sequence[CaseResult], name: str) -> float:
     return sum(metrics(result)[name] for result in results) / len(results)
 
 
-def _table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> list[str]:
-    lines = [header, ["---"] * len(header), *rows]
-    return [f"| {' | '.join(cells)} |" for cells in lines]
-
-
 def _header(versions: Mapping[str, _Groups], run_id: str, git_sha: str, model: str) -> list[str]:
     counts = []
     for version, groups in versions.items():
@@ -256,7 +252,7 @@ def _score_table(groups: _Groups, columns: Mapping[str, str]) -> list[str]:
         [f"{strategy}-{mode}", *(f"{_mean(found, name):.3f}" for name in columns.values())]
         for (strategy, mode), found in groups.items()
     ]
-    return _table(["configuration", *columns], rows)
+    return table(["configuration", *columns], rows)
 
 
 def _rank_columns(prefix: str) -> dict[str, str]:
@@ -275,7 +271,7 @@ def _context_table(groups: _Groups) -> list[str]:
         for (strategy, mode), found in groups.items()
     ]
     header = ["configuration", f"mean characters in the first {FIRST} chunks", *recall]
-    return _table(header, rows)
+    return table(header, rows)
 
 
 def _difference(first: Sequence[CaseResult], second: Sequence[CaseResult], name: str) -> str:
@@ -292,7 +288,7 @@ def _differences(groups: _Groups) -> list[str]:
         [title, *(_difference(groups[first], groups[second], m) for m in COMPARED.values())]
         for title, first, second in COMPARISONS
     ]
-    return _table(["comparison", *COMPARED], rows)
+    return table(["comparison", *COMPARED], rows)
 
 
 def _by_type(groups: _Groups) -> list[str]:
@@ -309,7 +305,7 @@ def _by_type(groups: _Groups) -> list[str]:
         ]
         for (strategy, mode), found in groups.items()
     ]
-    return _table(header, rows)
+    return table(header, rows)
 
 
 def _misses(groups: _Groups) -> list[str]:

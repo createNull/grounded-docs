@@ -15,6 +15,8 @@ from grounded_docs.diffing.answers import AnswerDiff
 from grounded_docs.domain.answer import Answer, Citation, Claim, Validation
 from grounded_docs.domain.document import Block, Chunk, Document, ScoredChunk, Section
 from grounded_docs.domain.usage import Usage
+from grounded_docs.evals.cases import EvalCase, EvalFact, EvalSet
+from grounded_docs.evals.results import read_records
 from grounded_docs.llm.base import LLMRequest, Message, ProviderError
 from grounded_docs.llm.budget import Budget, BudgetExceededError
 from grounded_docs.retrieval.embedder import MODEL_ID
@@ -369,7 +371,7 @@ def test_ask_gives_the_question_the_version_and_the_settings(
     assert ask_wiring["question"] == "Is it?"
     assert ask_wiring["version"] == "v7"
     assert ask_wiring["embedding model"] == MODEL_ID
-    assert ask_wiring["tools"] == {"strategy": "section", "mode": "vector"}
+    assert ask_wiring["tools"] == {"strategy": "section", "mode": "vector", "on_found": None}
     assert ask_wiring["caps"] == (100_000, 300)
 
 
@@ -760,3 +762,245 @@ def test_diff_with_an_out_path_that_cannot_be_a_new_file(
     assert "--out" in _words(result.output)
     assert "asked" not in diff_wiring
     assert Path("questions.json").read_text(encoding="utf-8") == "[]"
+
+
+def _eval_case(number: int, split: str = "dev") -> EvalCase:
+    return EvalCase(
+        question_id=f"Q-90{number}",
+        version="v1",
+        question=f"Ferns {number}?",
+        type="single_hop",
+        split=split,  # type: ignore[arg-type]
+        suites=("full", "smoke"),
+        expected_status="answered",
+        gold_fact_ids=("F-901",),
+    )
+
+
+EVAL_SET = EvalSet(
+    facts=(
+        EvalFact(
+            id="F-901",
+            version="v1",
+            section_id="ferns",
+            passage="Ferns need 1 cup.",
+            value="1",
+            unit=None,
+        ),
+    ),
+    canaries=(),
+    cases=(_eval_case(1), _eval_case(2), _eval_case(3), _eval_case(4, "holdout")),
+)
+
+
+@pytest.fixture
+def eval_wiring(diff_wiring: dict[str, Any]) -> dict[str, Any]:
+    """`diff_wiring` with a cases file; each question gets the cited answer about the ferns."""
+    Path("cases.json").write_text(EVAL_SET.model_dump_json(), encoding="utf-8")
+    diff_wiring["answer"] = lambda question, version, **kwargs: _cited(version, "ferns")
+    return diff_wiring
+
+
+def _eval(*args: str) -> Any:
+    return CliRunner().invoke(app, ["eval", "cases.json", *args])
+
+
+def test_eval_writes_and_prints_each_record(eval_wiring: dict[str, Any]) -> None:
+    result = _eval("--out", "out.jsonl", "--commit", "abc123", "--variant", "mine")
+
+    assert result.exit_code == 0, result.output
+    lines = result.stdout.splitlines()
+    assert lines[0] == "1 holdout cases are left out"
+    assert re.fullmatch(r"Q-901/v1 trial 0: answer_correct, retrieved.*, 0\.0 s", lines[1])
+    assert lines[-1] == "3 records: 0 ok, 3 with something wrong, 0 failed"
+    records = read_records(Path("out.jsonl").read_text(encoding="utf-8"))
+    assert [r.case_id for r in records] == ["Q-901/v1", "Q-902/v1", "Q-903/v1"]
+    assert records[0].run_id == records[2].run_id
+    assert records[0].run_id.startswith("smoke-")
+    assert "-abc123-" in records[0].run_id
+    assert (records[0].git_sha, records[0].variant) == ("abc123", "mine")
+    assert records[0].tags["model"] == "qwen3.5:9b-q4_K_M"
+    assert records[0].tags["validator"].startswith("qwen3.5:")
+    assert records[0].tags["validator"].endswith(".md)")
+    assert records[0].tags["chunker"] == "fixed"
+    assert len({id(budget) for budget in eval_wiring["budgets"]}) == 3
+
+
+def test_eval_gives_the_searches_to_the_metrics(
+    eval_wiring: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GDOCS_VALIDATOR", "off")
+    found = _result("Ferns need 1 cup.").chunk.model_copy(update={"section_id": "ferns"})
+
+    def answer(question: str, version: str, **kwargs: object) -> Answer:
+        eval_wiring["tools"]["on_found"]([found])
+        return _cited(version, "ferns")
+
+    eval_wiring["answer"] = answer
+    result = _eval("--out", "out.jsonl", "--holdout", "--model", "flag-model", "--trials", "2")
+
+    assert result.exit_code == 0, result.output
+    assert "left out" not in result.stdout
+    records = read_records(Path("out.jsonl").read_text(encoding="utf-8"))
+    assert len(records) == 8
+    assert all(r.metrics["retrieved_gold_at_5"] for r in records)
+    assert records[0].tags["model"] == eval_wiring["model"] == "flag-model"
+    assert records[0].tags["validator"] == "off"
+    assert records[0].git_sha is None
+
+
+def test_eval_reads_its_settings_once(
+    eval_wiring: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    models: list[str] = []
+
+    def answer(question: str, version: str, **kwargs: object) -> Answer:
+        models.append(eval_wiring["model"])
+        monkeypatch.setenv("GDOCS_AGENT_MODEL", "changed-model")
+        return _cited(version, "ferns")
+
+    eval_wiring["answer"] = answer
+    assert _eval("--out", "out.jsonl").exit_code == 0
+
+    records = read_records(Path("out.jsonl").read_text(encoding="utf-8"))
+    assert models == [record.tags["model"] for record in records]
+
+
+def test_eval_stops_when_the_model_runtime_is_down(eval_wiring: dict[str, Any]) -> None:
+    def down(*args: object, **kwargs: object) -> Answer:
+        raise ProviderError("Ollama is not reachable")
+
+    eval_wiring["answer"] = down
+    result = _eval("--out", "out.jsonl", "--trials", "3")
+
+    assert result.exit_code == 1
+    assert result.stderr == "error: Ollama is not reachable\n"
+    assert len(read_records(Path("out.jsonl").read_text(encoding="utf-8"))) == 3
+
+
+def test_eval_leaves_no_empty_file(eval_wiring: dict[str, Any]) -> None:
+    def refuse(*args: object, **kwargs: object) -> Answer:
+        raise VersionError("version 'v1' cannot be searched")
+
+    eval_wiring["answer"] = refuse
+    result = _eval("--out", "out.jsonl")
+
+    assert result.exit_code == 2
+    assert "gdocs index" in _words(result.output)
+    assert not Path("out.jsonl").exists()
+
+
+@pytest.mark.parametrize(
+    ("args", "said"),
+    [
+        ((), "it is needed to run"),
+        (("--out", "out.jsonl", "--suite", "other"), "the suites are: full, smoke"),
+        (("--out", "out.jsonl", "--trials", "0"), "--trials"),
+        (("--out", "out.jsonl", "--variant", " "), "--variant"),
+        (("--out", "cases.json"), "--out"),
+    ],
+)
+def test_eval_usage_errors(eval_wiring: dict[str, Any], args: tuple[str, ...], said: str) -> None:
+    result = _eval(*args)
+
+    assert result.exit_code == 2
+    assert said in _words(result.output)
+    assert "asked" not in eval_wiring
+
+
+def test_eval_of_a_bad_cases_file(eval_wiring: dict[str, Any]) -> None:
+    Path("cases.json").write_text("{}", encoding="utf-8")
+
+    result = _eval("--out", "out.jsonl")
+
+    assert result.exit_code == 2
+    assert "CASES" in _words(result.output)
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        _version("v1", ferns="Ferns need 11 cup."),
+        _version("v1", moss="Ferns need 1 cup."),
+    ],
+)
+def test_eval_refuses_a_stored_version_that_the_cases_are_not_about(
+    eval_wiring: dict[str, Any], monkeypatch: pytest.MonkeyPatch, stored: Document
+) -> None:
+    monkeypatch.setattr(cli, "load_document", lambda conn, version: stored)
+
+    result = _eval("--out", "out.jsonl")
+
+    assert result.exit_code == 1
+    assert "F-901 is not in section ferns; run `gdocs ingest` and `gdocs index`" in result.stderr
+    assert not Path("out.jsonl").exists()
+    assert "budgets" not in eval_wiring
+
+
+def test_eval_estimate_needs_no_database(
+    eval_wiring: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert _eval("--out", "out.jsonl").exit_code == 0
+    text = Path("out.jsonl").read_text(encoding="utf-8")
+    Path("times.jsonl").write_text(
+        re.sub(r'"latency_ms":\d+', '"latency_ms":1200000', text), encoding="utf-8"
+    )
+
+    def refuse(*args: object) -> None:
+        raise AssertionError("no database")
+
+    monkeypatch.setattr(cli, "connect", refuse)
+    result = _eval("--estimate-from", "times.jsonl", "--trials", "2")
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines()[1] == "3 cases, 2 trials: about 2 h 0 min (7200 s)"
+    assert "times from qwen3.5:9b-q4_K_M, validator qwen3.5:" in result.stdout
+
+
+def test_eval_report_writes_next_to_one_file(eval_wiring: dict[str, Any]) -> None:
+    assert _eval("--out", "out.jsonl").exit_code == 0
+
+    result = CliRunner().invoke(app, ["eval-report", "out.jsonl"])
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout == "wrote out.md\n"
+    assert Path("out.md").read_text(encoding="utf-8").startswith("# Eval report\n")
+
+
+def test_eval_report_of_several_files(eval_wiring: dict[str, Any]) -> None:
+    for name, variant in (("a.jsonl", "one"), ("b.jsonl", "two")):
+        assert _eval("--out", name, "--variant", variant).exit_code == 0
+
+    result = CliRunner().invoke(app, ["eval-report", "a.jsonl", "b.jsonl", "--out", "all.md"])
+
+    assert result.exit_code == 0, result.output
+    text = Path("all.md").read_text(encoding="utf-8")
+    assert "qwen3.5:9b-q4_K_M, one" in text
+    assert "qwen3.5:9b-q4_K_M, two" in text
+
+
+@pytest.mark.parametrize(
+    ("args", "said"),
+    [
+        (("a.jsonl", "a.jsonl"), "several results files need it"),
+        (("a.jsonl", "--out", "a.jsonl"), "overwrite results"),
+        (("a.jsonl", "--out", "other.jsonl"), "overwrite results"),
+        (("a.jsonl", "--out", "missing/a.md"), "No such file"),
+        (("a.jsonl", "a.jsonl", "--out", "r.md"), "two records"),
+        (("empty.jsonl",), "no records"),
+        (("bad.jsonl",), "bad.jsonl"),
+    ],
+)
+def test_eval_report_usage_errors(
+    eval_wiring: dict[str, Any], args: tuple[str, ...], said: str
+) -> None:
+    assert _eval("--out", "a.jsonl").exit_code == 0
+    before = Path("a.jsonl").read_text(encoding="utf-8")
+    Path("bad.jsonl").write_text("{}\n", encoding="utf-8")
+    Path("empty.jsonl").write_text("", encoding="utf-8")
+
+    result = CliRunner().invoke(app, ["eval-report", *args])
+
+    assert result.exit_code == 2
+    assert said in _words(result.output)
+    assert Path("a.jsonl").read_text(encoding="utf-8") == before

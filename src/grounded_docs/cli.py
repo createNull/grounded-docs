@@ -2,15 +2,20 @@
 
 import hashlib
 import re
+import secrets
 import textwrap
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, NoReturn, TextIO, get_args
 
 import typer
 
 from grounded_docs.agent.loop import (
+    PROMPT_VERSION,
     AnswerError,
     QuestionError,
     VersionError,
@@ -37,9 +42,15 @@ from grounded_docs.diffing.answers import (
 )
 from grounded_docs.diffing.sections import SectionChange, changed_sections
 from grounded_docs.domain.answer import Answer, Citation
-from grounded_docs.domain.document import Document, ScoredChunk, SearchMode, Strategy
+from grounded_docs.domain.document import Chunk, Document, ScoredChunk, SearchMode, Strategy
 from grounded_docs.domain.text import visible_text
 from grounded_docs.domain.usage import Usage
+from grounded_docs.evals.cases import EvalCase, EvalSet, choose_cases, load_cases
+from grounded_docs.evals.metrics import problems
+from grounded_docs.evals.report import estimate, report
+from grounded_docs.evals.results import EvalRecord, read_records, to_line
+from grounded_docs.evals.retrieval import holds
+from grounded_docs.evals.runner import OnFound, RunSettings, run_cases
 from grounded_docs.ingest.pdf import PdfSource
 from grounded_docs.llm.adapters.ollama import OllamaEmbedder, OllamaProvider
 from grounded_docs.llm.base import ProviderError
@@ -55,6 +66,17 @@ app = typer.Typer()
 
 # Control characters other than tab and newline; a terminal would act on them.
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+@dataclass(frozen=True)
+class _AskSettings:
+    """What answers the questions. Read once for a run, or a changed `.env` would change it in the
+    middle."""
+
+    model: str
+    budget: BudgetSettings
+    retrieval: RetrievalSettings
+    validator: ValidatorSettings
 
 
 @app.callback()
@@ -158,7 +180,7 @@ def ask(
     ] = None,
 ) -> None:
     """Answer a question from a version, with the passages that support the answer."""
-    answer_from = _answerer(model)
+    answer_from = _answerer(_ask_settings(model))
     with connect(DatabaseSettings()) as conn:
         try:
             answer = answer_from(conn, question, version)
@@ -218,27 +240,239 @@ def diff_command(
         file = None if out is None else _opened(out)
         typer.echo(_sections_text(old, new, changes))
         typer.echo(f"\n{_chosen_line(chosen, len(asked))}")
-        try:
+        with _closing(file):
             _run_diff(conn, chosen, old, new, model, file)
-        finally:
-            if file is not None:
-                file.close()
-                if not Path(file.name).stat().st_size:  # else the next run could not write it
-                    Path(file.name).unlink()
 
 
-def _answerer(model: str | None) -> Callable[[Conn, str, str], Answer]:
+@app.command("eval")
+def eval_command(
+    cases_file: Annotated[
+        Path,
+        typer.Argument(
+            metavar="CASES",
+            exists=True,
+            dir_okay=False,
+            readable=True,
+            help="The JSON file of the cases.",
+        ),
+    ],
+    suite: Annotated[str, typer.Option(help="Which cases to ask.")] = "smoke",
+    trials: Annotated[int, typer.Option(min=1, help="How often to ask each case.")] = 1,
+    variant: Annotated[str, typer.Option(help="A name for this configuration.")] = "baseline",
+    model: Annotated[
+        str | None,
+        typer.Option(help="The chat model. Default: GDOCS_AGENT_MODEL."),
+    ] = None,
+    commit: Annotated[str | None, typer.Option(help="The commit under test.")] = None,
+    out: Annotated[
+        Path | None,
+        typer.Option(help="Write each record to this new JSONL file."),
+    ] = None,
+    holdout: Annotated[
+        bool,
+        typer.Option("--holdout", help="Also ask the holdout questions. For a release only."),
+    ] = False,
+    estimate_from: Annotated[
+        Path | None,
+        typer.Option(
+            exists=True,
+            dir_okay=False,
+            readable=True,
+            help="Run nothing; say how long the run takes, from the times in this results file.",
+        ),
+    ] = None,
+) -> None:
+    """Ask the cases of a suite, check each answer against the facts and record the results."""
+    if out is None and estimate_from is None:
+        raise typer.BadParameter("it is needed to run", param_hint="--out")
+    if not variant.strip():
+        raise typer.BadParameter("it needs a name", param_hint="--variant")
+    eval_set = _cases(cases_file)
+    try:
+        cases = choose_cases(eval_set, suite, holdout)
+        left_out = len(choose_cases(eval_set, suite, True)) - len(cases)
+    except ValueError as error:
+        raise typer.BadParameter(_one_line(str(error)), param_hint="--suite") from None
+    if left_out:
+        typer.echo(f"{left_out} holdout cases are left out")
+    if estimate_from is not None:
+        typer.echo(_estimate_text(estimate_from, cases, trials))
+        return
+    assert out is not None
+    asking = _ask_settings(model)
+    settings = _run_settings(suite, variant, asking, commit, datetime.now(UTC))
+    with connect(DatabaseSettings()) as conn:
+        _check_stored(conn, eval_set, cases)
+        # Each tool call is a transaction of its own only on an idle connection.
+        conn.commit()
+        file = _opened(out)
+        with _closing(file):
+            _run_eval(conn, eval_set, cases, settings, trials, asking, file)
+
+
+@app.command("eval-report")
+def eval_report_command(
+    results: Annotated[
+        list[Path],
+        typer.Argument(exists=True, dir_okay=False, readable=True, help="JSONL results files."),
+    ],
+    out: Annotated[
+        Path | None,
+        typer.Option(help="The markdown file. Default: next to a single results file."),
+    ] = None,
+) -> None:
+    """Write a markdown report of one or more eval runs."""
+    if out is None:
+        if len(results) > 1:
+            raise typer.BadParameter("several results files need it", param_hint="--out")
+        out = results[0].with_suffix(".md")
+    if out.suffix == ".jsonl" or out.resolve() in {path.resolve() for path in results}:
+        raise typer.BadParameter("it would overwrite results", param_hint="--out")
+    records = [record for path in results for record in _records(path)]
+    try:
+        markdown = report(records)
+    except ValueError as error:
+        raise typer.BadParameter(_one_line(str(error)), param_hint="results") from None
+    try:
+        out.write_text(markdown, encoding="utf-8")
+    except OSError as error:
+        raise typer.BadParameter(str(error), param_hint="--out") from None
+    typer.echo(f"wrote {out}")
+
+
+def _cases(path: Path) -> EvalSet:
+    try:
+        return load_cases(path.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise typer.BadParameter(_one_line(str(error)), param_hint="CASES") from None
+
+
+def _records(path: Path) -> list[EvalRecord]:
+    try:
+        return read_records(path.read_text(encoding="utf-8"))
+    except ValueError as error:
+        message = _one_line(f"{path}: {error}")
+        raise typer.BadParameter(message, param_hint="results") from None
+
+
+def _estimate_text(path: Path, cases: Sequence[EvalCase], trials: int) -> str:
+    records = _records(path)
+    try:
+        seconds, unknown = estimate(records, [case.type for case in cases], trials)
+    except ValueError as error:
+        raise typer.BadParameter(str(error), param_hint="--estimate-from") from None
+    hours, rest = divmod(round(seconds), 3600)
+    lines = [
+        f"{len(cases)} cases, {trials} trials: about {hours} h {rest // 60} min ({seconds:.0f} s)"
+    ]
+    if unknown:
+        lines.append(f"no times for, so the overall mean: {_one_line(', '.join(unknown))}")
+    made = sorted({(r.tags["model"], r.tags["validator"]) for r in records})
+    lines += [f"times from {_one_line(m)}, validator {_one_line(v)}" for m, v in made]
+    return "\n".join(lines)
+
+
+def _run_settings(
+    suite: str, variant: str, asking: _AskSettings, commit: str | None, now: datetime
+) -> RunSettings:
+    """The real configuration of the run, which `variant` only names."""
+    validator, retrieval = asking.validator, asking.retrieval
+    name = f"{validator.validator_model} ({validator.validator_prompt})"
+    run_id = f"{suite}-{now:%Y%m%dT%H%M%SZ}-{commit or 'nocommit'}-{secrets.token_hex(3)}"
+    return RunSettings(
+        run_id=run_id,
+        git_sha=commit,
+        suite=suite,
+        variant=variant,
+        model=asking.model,
+        prompt_version=PROMPT_VERSION,
+        validator=name if validator.validator else "off",
+        chunker=retrieval.chunker,
+        retrieval=retrieval.retrieval,
+    )
+
+
+def _check_stored(conn: Conn, eval_set: EvalSet, cases: Sequence[EvalCase]) -> None:
+    """Else the answers of an older or other document would be scored as wrong ones."""
+    for version in sorted({case.version for case in cases}):
+        document = _document(conn, version, "CASES")
+        texts = {section.section_id: section.text for section in document.sections}
+        for fact in eval_set.facts:
+            if fact.version == version and not holds(texts.get(fact.section_id, ""), fact.passage):
+                _fail(
+                    ValueError(
+                        f"the stored {version} is not the one that the cases are about:"
+                        f" {fact.id} is not in section {fact.section_id}; run `gdocs ingest`"
+                        " and `gdocs index`"
+                    )
+                )
+
+
+def _run_eval(
+    conn: Conn,
+    eval_set: EvalSet,
+    cases: Sequence[EvalCase],
+    settings: RunSettings,
+    trials: int,
+    asking: _AskSettings,
+    file: TextIO,
+) -> None:
+    """Asks the cases, and writes and prints each record when it exists."""
+
+    def ask_case(question: str, version: str, on_found: OnFound) -> Answer:
+        return _answerer(asking, on_found)(conn, question, version)
+
+    records: list[EvalRecord] = []
+    try:
+        for record in run_cases(eval_set, cases, ask_case, trials=trials, settings=settings):
+            file.write(to_line(record))
+            file.flush()
+            typer.echo(_record_line(record))
+            records.append(record)
+    except VersionError as error:
+        raise typer.BadParameter(f"{error}; run `gdocs ingest` and `gdocs index` first") from None
+    except ProviderError as error:
+        _fail(error)
+    wrong = sum(bool(problems(record.metrics)) for record in records)
+    failed = sum(record.metrics["failed"] is True for record in records)
+    typer.echo(
+        f"{len(records)} records: {len(records) - wrong} ok, {wrong} with something wrong,"
+        f" {failed} failed"
+    )
+
+
+def _record_line(record: EvalRecord) -> str:
+    wrong = ", ".join(problems(record.metrics)) or "ok"
+    seconds = (record.metrics["latency_ms"] or 0) / 1000
+    return f"{_one_line(record.case_id)} trial {record.trial}: {wrong}, {seconds:.1f} s"
+
+
+def _ask_settings(model: str | None) -> _AskSettings:
+    return _AskSettings(
+        model=model or AgentSettings().agent_model,
+        budget=BudgetSettings(),
+        retrieval=RetrievalSettings(),
+        validator=ValidatorSettings(),
+    )
+
+
+def _answerer(
+    settings: _AskSettings, on_found: Callable[[Sequence[Chunk]], None] | None = None
+) -> Callable[[Conn, str, str], Answer]:
     """What answers one question from one version, with a budget of its own."""
-    budget_settings = BudgetSettings()
-    budget = Budget(budget_settings.max_tokens, budget_settings.max_seconds)
-    provider = BudgetGuard(OllamaProvider(model or AgentSettings().agent_model), budget)
+    budget = Budget(settings.budget.max_tokens, settings.budget.max_seconds)
+    provider = BudgetGuard(OllamaProvider(settings.model), budget)
     embedder = OllamaEmbedder(MODEL_ID, on_tokens=budget.add_tokens)
-    retrieval = RetrievalSettings()
-    validator = _validator(ValidatorSettings(), budget)
+    retrieval = settings.retrieval
+    validator = _validator(settings.validator, budget)
 
     def answer(conn: Conn, question: str, version: str) -> Answer:
         documents = DocumentTools(
-            conn, embedder, strategy=retrieval.chunker, mode=retrieval.retrieval
+            conn,
+            embedder,
+            strategy=retrieval.chunker,
+            mode=retrieval.retrieval,
+            on_found=on_found,
         )
         return answer_question(
             question, version, provider=provider, documents=documents, validator=validator
@@ -274,6 +508,19 @@ def _opened(path: Path) -> TextIO:
         raise typer.BadParameter(str(error), param_hint="--out") from None
 
 
+@contextmanager
+def _closing(file: TextIO | None) -> Iterator[None]:
+    """Closes an `--out` file, and removes it if nothing was written: else the next run could
+    not write it."""
+    try:
+        yield
+    finally:
+        if file is not None:
+            file.close()
+            if not Path(file.name).stat().st_size:
+                Path(file.name).unlink()
+
+
 def _run_diff(
     conn: Conn,
     chosen: Sequence[tuple[DiffQuestion, Group]],
@@ -284,8 +531,10 @@ def _run_diff(
 ) -> None:
     """Asks the chosen questions, and writes and prints each result when it exists."""
 
+    settings = _ask_settings(model)
+
     def ask_version(question: str, version: str) -> Answer:
-        return _answerer(model)(conn, question, version)
+        return _answerer(settings)(conn, question, version)
 
     results: list[AnswerDiff] = []
     try:
@@ -299,7 +548,7 @@ def _run_diff(
         raise typer.BadParameter(f"{error}; run `gdocs ingest` and `gdocs index` first") from None
     except (DocumentsChangedError, ProviderError) as error:
         _fail(error)
-    typer.echo(f"\n{_totals_text(results, model or AgentSettings().agent_model)}")
+    typer.echo(f"\n{_totals_text(results, settings.model)}")
 
 
 def _validator(settings: ValidatorSettings, budget: Budget) -> Validator | None:
