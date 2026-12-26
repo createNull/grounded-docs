@@ -10,7 +10,6 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
-from itertools import groupby
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError, field_validator
@@ -291,24 +290,19 @@ def natural_order(name: str) -> tuple[list[str | int], str]:
     return [int(part) if i % 2 else part for i, part in enumerate(parts)], name
 
 
-def _block_key(block: Block) -> tuple[str, bool]:
-    """What makes two blocks equal: not the page, which moves with other text."""
-    return " ".join(visible_text(block.text).split()), block.hidden_suspect
-
-
-def _words(blocks: Sequence[Block]) -> list[tuple[bool, str]]:
-    """The text without its cuts: ingest also cuts a paragraph where a page ends."""
-    return [
-        (hidden, " ".join(_block_key(block)[0] for block in group))
-        for hidden, group in groupby(blocks, key=lambda block: block.hidden_suspect)
-    ]
+def _block_key(block: Block) -> tuple[str, str, bool]:
+    """What makes two blocks equal: not the page, which moves with other text. But the rows of a
+    table do count, as in `Section.fingerprint`."""
+    text = visible_text(block.text)
+    lines = text.split("\n") if block.kind == "table" else [text]
+    return "\n".join(" ".join(line.split()) for line in lines), block.kind, block.hidden_suspect
 
 
 def _changes(
     section_id: str, old: str, older: Section, new: str, newer: Section
 ) -> list[str | Passage]:
     pair = f"{echo(old)} to {echo(new)}"
-    if _words(older.blocks) == _words(newer.blocks):
+    if older.fingerprint == newer.fingerprint:
         return [f"{pair}: the section has the same text."]
     before = [_block_key(block) for block in older.blocks]
     after = [_block_key(block) for block in newer.blocks]

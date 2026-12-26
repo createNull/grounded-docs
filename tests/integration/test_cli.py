@@ -12,7 +12,14 @@ from typer.testing import CliRunner
 from grounded_docs import cli
 from grounded_docs.cli import _shown, app
 from grounded_docs.config import DatabaseSettings
-from grounded_docs.domain.document import Chunk, SearchMode, Strategy
+from grounded_docs.domain.document import (
+    Block,
+    Chunk,
+    Document,
+    SearchMode,
+    Section,
+    Strategy,
+)
 from grounded_docs.ingest.pdf import PdfSource
 from grounded_docs.llm.base import ToolCall
 from grounded_docs.retrieval.embedder import MODEL_ID, QUERY_PREFIX
@@ -401,3 +408,90 @@ def test_ask_of_an_unknown_version_is_a_usage_error(
     assert result.exit_code == 2
     assert "unknown_version" in words
     assert "Traceback" not in words
+
+
+DIFF_VERSIONS = (f"{VERSION}-old", f"{VERSION}-new")
+
+
+def _two_sections(version: str, days: int) -> Document:
+    texts = {"ferns": f"Ferns are watered every {days} days.", "moss": "Moss is soft."}
+    sections = tuple(
+        Section(
+            section_id=name,
+            heading_path=(name,),
+            blocks=(Block(kind="paragraph", text=text, page=1, hidden_suspect=False),),
+        )
+        for name, text in texts.items()
+    )
+    return Document(version=version, sections=sections)
+
+
+@pytest.fixture
+def two_versions(
+    cli_db: None, fake_model: list[str], test_settings: DatabaseSettings
+) -> Iterator[tuple[Document, Document]]:
+    old, new = (_two_sections(v, days) for v, days in zip(DIFF_VERSIONS, (3, 5), strict=True))
+    with connect(test_settings) as conn:
+        for document in (old, new):
+            repo.save_document(conn, document, "0" * 64)
+    for version in DIFF_VERSIONS:
+        indexed_run = runner.invoke(app, ["index", "--version", version])
+        assert indexed_run.exit_code == 0, indexed_run.output
+    yield old, new
+    with connect(test_settings) as conn:
+        conn.execute("DELETE FROM documents WHERE version = ANY(%s)", (list(DIFF_VERSIONS),))
+
+
+def _diff_args(*more: str) -> list[str]:
+    return ["diff", "--from", DIFF_VERSIONS[0], "--to", DIFF_VERSIONS[1], *more]
+
+
+def _script(document: Document, section_id: str) -> list[Any]:
+    (found,) = [s for s in document.sections if s.section_id == section_id]
+    cited = [{"section_id": section_id, "quote": found.text}]
+    draft = {
+        "claims": [{"text": "A claim.", "citations": cited}],
+        "status": "answered",
+        "answer_text": "It is.",
+    }
+    arguments = {"query": section_id, "version": document.version}
+    search_call = ToolCall(name="search_docs", arguments=dict(arguments))
+    return [reply("", search_call), reply("DONE"), reply(json.dumps(draft))]
+
+
+def test_diff_without_questions_names_the_changed_section(
+    two_versions: tuple[Document, Document],
+) -> None:
+    result = runner.invoke(app, _diff_args())
+
+    old, new = DIFF_VERSIONS
+    assert (result.exit_code, result.output) == (
+        0,
+        f"{old} to {new}: 1 of 2 sections differ\n\nchanged  ferns\n",
+    )
+
+
+def test_diff_answers_the_questions_from_both_stored_versions(
+    two_versions: tuple[Document, Document],
+    agent_settings: None,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    scripts = [_script(document, name) for name in ("ferns", "moss") for document in two_versions]
+    monkeypatch.setattr(
+        cli, "OllamaProvider", lambda model_id: FakeProvider(scripts.pop(0), model_id)
+    )
+    questions = tmp_path / "questions.json"
+    entries = [
+        {"id": "Q-1", "question": "How often?", "sections": ["ferns"]},
+        {"id": "Q-2", "question": "How soft?", "sections": ["moss"]},
+    ]
+    questions.write_text(json.dumps(entries), encoding="utf-8")
+
+    result = runner.invoke(app, _diff_args("--questions", str(questions)))
+
+    assert result.exit_code == 0, result.output
+    assert "Q-1 changed: How often?" in result.output
+    assert "Q-2 unchanged: How soft?" in result.output
+    assert "control questions: changed 0 of 1" in result.output
+    assert scripts == []

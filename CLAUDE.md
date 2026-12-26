@@ -20,10 +20,12 @@ The task list lives in `PLAN.md` (local only, not committed). Start every sessio
 | `uv run gdocs index --version v1` | Chunk an ingested version and embed the chunks (needs Ollama and `ollama pull nomic-embed-text:v1.5`) |
 | `uv run gdocs search "QUERY" --version v1` | Print the chunks of an indexed version that match a query best (needs Ollama, except with `--mode keyword`) |
 | `uv run gdocs ask "QUESTION" --version v1` | Answer a question from an indexed version, with checked claims and citations (needs Ollama and the agent and validator models of `docs/adr/0004-local-models.md`; `--model NAME` takes another agent) |
+| `uv run gdocs diff --from v1 --to v2` | Print which sections differ between two stored versions; `--questions FILE` also answers those questions from both and prints which answers differ (needs what `ask` needs) |
 | `make corpus` | Rebuild the synthetic corpus PDFs (dev only) |
 | `make eval-smoke` / `make eval-full` | Run evals on local models (token- and time-capped) |
 | `make eval-estimate` | Project the run time of a full eval run |
 | `make eval-retrieval` | Compare the retrieval configurations; writes `eval/reports/` (needs `make migrate` and the embedding model) |
+| `make eval-diff` | Run `gdocs diff` on the corpus and score it against `changes.yaml`; writes `eval/reports/` (needs v1 and v2 ingested and indexed, and the models of `ask`) |
 
 ## Architecture boundaries
 

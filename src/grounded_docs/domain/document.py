@@ -1,9 +1,15 @@
 """One version of a documentation set: sections in reading order, each with its blocks."""
 
+import hashlib
+import json
 from collections import Counter
+from collections.abc import Iterable, Iterator
+from itertools import groupby
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from grounded_docs.domain.text import visible_text
 
 BLOCK_SEPARATOR = "\n\n"
 
@@ -30,6 +36,22 @@ class Block(_Strict):
     hidden_suspect: bool  # some of its text is rendered so that a reader would not see it
 
 
+def _words(blocks: Iterable[Block]) -> Iterator[str]:
+    """The text without white space that does not matter. The end of a table row does: else a cell
+    at the end of a row would read the same at the start of the next one."""
+    header = None
+    for block in blocks:
+        if block.kind == "paragraph":
+            yield f"{' '.join(visible_text(block.text).split())} "
+            header = None
+            continue
+        # The header row stands again above each group of rows, and where the table goes on.
+        for rows in visible_text(block.text).split(BLOCK_SEPARATOR):
+            first, *others = (" ".join(row.split()) for row in rows.split("\n"))
+            yield from (f"{row}\n" for row in ([first] if first != header else []) + others)
+            header = first
+
+
 class Section(_Strict):
     """A heading and the blocks up to the next heading, whatever the level of that heading."""
 
@@ -41,6 +63,17 @@ class Section(_Strict):
     def text(self) -> str:
         """The text that citations quote from; it includes the hidden_suspect blocks."""
         return BLOCK_SEPARATOR.join(block.text for block in self.blocks)
+
+    @property
+    def fingerprint(self) -> str:
+        """The same for two sections whose texts read the same. Pages do not count, nor does the
+        place where a page break cuts a paragraph, or a table that has its header again there."""
+        words = [
+            (hidden, "".join(_words(group)))
+            for hidden, group in groupby(self.blocks, key=lambda block: block.hidden_suspect)
+        ]
+        # As JSON, so that no text can pass for the border between two groups.
+        return hashlib.sha256(json.dumps(words).encode("utf-8")).hexdigest()
 
 
 class Document(_Strict):

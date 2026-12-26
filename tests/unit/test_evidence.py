@@ -1,12 +1,15 @@
+from typing import Literal
+
 import pytest
 
 from grounded_docs.domain.document import Block, Section
-from grounded_docs.validate.evidence import Evidence, evidence_for
+from grounded_docs.validate.evidence import Evidence, evidence_for, visible_parts
 from grounded_docs.validate.quotes import find_quote
 
 
-def block(text: str, *, table: bool = False, hidden: bool = False) -> Block:
-    return Block(kind="table" if table else "paragraph", text=text, page=1, hidden_suspect=hidden)
+def block(text: str, *, table: bool = False, hidden: bool = False, page: int = 1) -> Block:
+    kind: Literal["paragraph", "table"] = "table" if table else "paragraph"
+    return Block(kind=kind, text=text, page=page, hidden_suspect=hidden)
 
 
 def section(*blocks: Block) -> Section:
@@ -114,3 +117,58 @@ def test_a_quote_from_a_paragraph_into_a_table() -> None:
     result = evidence("below. Lamp", *blocks)
 
     assert (result.header, result.text) == (None, "See below.\n\nLamp | Color")
+
+
+def test_the_parts_are_the_sentences_and_rows_that_a_reader_can_see() -> None:
+    where = section(
+        block("Dust it. Then rest."),
+        block("Never dust it.", hidden=True),
+        block("Lamp | Days\nBrass | 2\n\nLamp | Days\nGlass | 3", table=True, hidden=True),
+        block("\u200b"),
+        block("Done."),
+    )
+
+    parts = visible_parts(where)
+
+    assert [(part.text, part.header) for part in parts] == [
+        ("Dust it.", None),
+        ("Then rest.", None),
+        ("Lamp | Days", "Lamp | Days"),
+        ("Brass | 2", "Lamp | Days"),
+        ("Lamp | Days", "Lamp | Days"),
+        ("Glass | 3", "Lamp | Days"),
+        ("Done.", None),
+    ]
+    assert [where.text[part.start : part.end] for part in parts] == [part.text for part in parts]
+    assert not any(part.goes_on for part in parts)
+
+
+@pytest.mark.parametrize(
+    ("blocks", "goes_on"),
+    [
+        ((block("Dust the"), block("lamp.", page=2)), True),
+        ((block("Dust the"), block("lamp.")), False),
+        ((block("Dust the\u200b"), block("lamp.", page=2)), True),
+        ((block("Dust it."), block("Rest.", page=2)), False),
+        ((block('Say "rest."'), block("Rest.", page=2)), False),
+        ((block("Dust it.\u200b"), block("Rest.", page=2)), False),
+        ((block("Dust the"), block("Lamp | Days", table=True, page=2)), False),
+        ((block("Lamp | Days", table=True), block("Rest.", page=2)), False),
+        ((block("Dust the"), block("x", hidden=True), block("lamp.", page=2)), True),
+        ((block("Dust the"), block("\u200b"), block("lamp.", page=2)), True),
+        ((block("\u200b"), block("Rest.", page=2)), False),
+    ],
+)
+def test_a_sentence_that_goes_on_after_a_page_break(
+    blocks: tuple[Block, ...], goes_on: bool
+) -> None:
+    first, *others = visible_parts(section(*blocks))
+
+    assert first.goes_on is goes_on
+    assert not any(part.goes_on for part in others)
+
+
+def test_only_the_last_sentence_before_a_page_break_goes_on() -> None:
+    parts = visible_parts(section(block("Rest. Dust the"), block("lamp. Rest.", page=2)))
+
+    assert [part.goes_on for part in parts] == [False, True, False, False]

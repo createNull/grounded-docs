@@ -4,7 +4,7 @@ A model can cut a quote so that it says the opposite, for example by leaving out
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from grounded_docs.domain.document import BLOCK_SEPARATOR, Block, Section
 from grounded_docs.domain.text import visible_text
@@ -16,6 +16,21 @@ _OPENING = re.escape(_MARKS + "([{\u00a1\u00bf")
 # Group 1 is the space between two sentences, if an uppercase letter comes after it. Not after one
 # letter, as in "U.S. Customers".
 _SENTENCE_END = re.compile(rf"(?<!\b[^\W\d_])[.!?][{_CLOSING}]*(\s+)(?=(?:[{_OPENING}]\s*)*(\S))")
+
+
+# A paragraph that ends otherwise goes on after a page break.
+_COMPLETE = re.compile(rf"[.!?:;][{_CLOSING}]*\s*$")
+
+
+@dataclass(frozen=True)
+class Part:
+    """A sentence or a table row, or the part of a sentence up to a page break."""
+
+    start: int  # in `Section.text`
+    end: int
+    text: str
+    header: str | None  # the first row of its table, also for that row itself
+    goes_on: bool  # in the next part, on another page
 
 
 @dataclass(frozen=True)
@@ -83,3 +98,55 @@ def evidence_for(section: Section, found: FoundQuote) -> Evidence:
     return Evidence(
         heading_path=section.heading_path, header=_header(first, row), text=text[start:end]
     )
+
+
+def _is_visible(block: Block) -> bool:
+    # One suspect cell flags all of a table.
+    is_shown = block.kind == "table" or not block.hidden_suspect
+    return is_shown and bool(visible_text(block.text).strip())
+
+
+def _parts(block: Block, position: int) -> list[Part]:
+    """The sentences or rows of a block that starts at `position`."""
+    is_table = block.kind == "table"
+    if is_table:
+        breaks = [(at, at + 1) for at, character in enumerate(block.text) if character == "\n"]
+    else:
+        breaks = _sentence_breaks(block.text)
+    starts = [0, *(start for _, start in breaks)]
+    ends = [*(end for end, _ in breaks), len(block.text)]
+    return [
+        Part(
+            start=position + start,
+            end=position + end,
+            text=text,
+            header=_header(block, start) or text if is_table else None,
+            goes_on=False,
+        )
+        for start, end in zip(starts, ends, strict=True)
+        if visible_text(text := block.text[start:end]).strip()
+    ]
+
+
+def _goes_on(block: Block, following: Block) -> bool:
+    """Whether a page break probably cuts a sentence between the two."""
+    return (
+        block.kind == following.kind == "paragraph"
+        and block.page != following.page
+        and not _COMPLETE.search(visible_text(block.text))
+    )
+
+
+def visible_parts(section: Section) -> list[Part]:
+    """All sentences and table rows of a section that a reader can see, in order."""
+    parts: list[Part] = []
+    position = 0
+    before: Block | None = None
+    for block in section.blocks:
+        if _is_visible(block):
+            if before is not None and _goes_on(before, block):
+                parts[-1] = replace(parts[-1], goes_on=True)
+            parts += _parts(block, position)
+            before = block
+        position += len(block.text) + len(BLOCK_SEPARATOR)
+    return parts

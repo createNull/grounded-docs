@@ -1,0 +1,449 @@
+[
+  {
+    "id": "Q-001",
+    "question": "In how many availability zones is an accepted event stored before Ferrycast acknowledges it?",
+    "sections": [
+      "architecture/durable-storage"
+    ]
+  },
+  {
+    "id": "Q-002",
+    "question": "How long does Ferrycast wait for a webhook receiver to respond before it counts the delivery as failed?",
+    "sections": [
+      "architecture/delivery"
+    ]
+  },
+  {
+    "id": "Q-004",
+    "question": "What is the cap on filter rules for a single route?",
+    "sections": [
+      "architecture/routes-and-filters"
+    ]
+  },
+  {
+    "id": "Q-005",
+    "question": "Which HTTP method and path do I call to submit multiple events together in a single API call?",
+    "sections": [
+      "api-reference/endpoints"
+    ]
+  },
+  {
+    "id": "Q-006",
+    "question": "My API key is valid but lacks the scope an endpoint requires. Which HTTP status does the request get?",
+    "sections": [
+      "api-reference/errors"
+    ]
+  },
+  {
+    "id": "Q-007",
+    "question": "What retry delay does a rate-limited response suggest by default?",
+    "sections": [
+      "api-reference/errors"
+    ]
+  },
+  {
+    "id": "Q-008",
+    "question": "How many events can I put into one batch request?",
+    "sections": [
+      "api-reference/limits"
+    ]
+  },
+  {
+    "id": "Q-009",
+    "question": "What is the largest body size Ferrycast accepts for a batch request?",
+    "sections": [
+      "api-reference/limits"
+    ]
+  },
+  {
+    "id": "Q-011",
+    "question": "For how long does Ferrycast remember idempotency keys?",
+    "sections": [
+      "api-reference/limits"
+    ]
+  },
+  {
+    "id": "Q-012",
+    "question": "Which endpoint did the old file-based upload interface use for loading large event backlogs?",
+    "sections": [
+      "api-reference/legacy-v1-batch-upload"
+    ]
+  },
+  {
+    "id": "Q-013",
+    "question": "Which request header do I put my API key in?",
+    "sections": [
+      "authentication/presenting-a-key"
+    ]
+  },
+  {
+    "id": "Q-014",
+    "question": "How many active API keys can a single workspace hold?",
+    "sections": [
+      "authentication/creating-keys"
+    ]
+  },
+  {
+    "id": "Q-015",
+    "question": "After how many days without use does Ferrycast automatically disable an API key?",
+    "sections": [
+      "authentication/key-lifetime"
+    ]
+  },
+  {
+    "id": "Q-016",
+    "question": "How long are delivery logs kept on the Business tier?",
+    "sections": [
+      "data-retention-and-privacy/retention-by-plan-tier"
+    ]
+  },
+  {
+    "id": "Q-017",
+    "question": "How long does the Business tier retain audit logs?",
+    "sections": [
+      "data-retention-and-privacy/retention-by-plan-tier"
+    ]
+  },
+  {
+    "id": "Q-018",
+    "question": "What audit log retention do Enterprise customers get?",
+    "sections": [
+      "data-retention-and-privacy/retention-by-plan-tier"
+    ]
+  },
+  {
+    "id": "Q-019",
+    "question": "Where is the eu-central region located?",
+    "sections": [
+      "regions-and-slos/regions-and-availability-targets"
+    ]
+  },
+  {
+    "id": "Q-020",
+    "question": "What monthly availability target applies to us-east on the Business and Enterprise tiers?",
+    "sections": [
+      "regions-and-slos/regions-and-availability-targets"
+    ]
+  },
+  {
+    "id": "Q-021",
+    "question": "What monthly availability target applies to ap-southeast on the Business and Enterprise tiers?",
+    "sections": [
+      "regions-and-slos/regions-and-availability-targets"
+    ]
+  },
+  {
+    "id": "Q-023",
+    "question": "How much local disk can the Relay use to buffer events while it is cut off from Ferrycast?",
+    "sections": [
+      "deployment-ferrycast-relay/when-the-connection-is-lost"
+    ]
+  },
+  {
+    "id": "Q-025",
+    "question": "How many failed deliveries in a row does it take for a webhook destination to be marked unhealthy?",
+    "sections": [
+      "runbook-delivery-failures-and-retries/understand-how-failures-are-handled"
+    ]
+  },
+  {
+    "id": "Q-026",
+    "question": "Which HTTP status from a webhook receiver makes Ferrycast stop retrying and disable the destination?",
+    "sections": [
+      "runbook-delivery-failures-and-retries/understand-how-failures-are-handled"
+    ]
+  },
+  {
+    "id": "Q-028",
+    "question": "What HTTP status does a throttled request get?",
+    "sections": [
+      "runbook-throttling-and-quota-exhaustion/what-throttling-is"
+    ]
+  },
+  {
+    "id": "Q-029",
+    "question": "What share of the rate limit does Ferrycast suggest staying under?",
+    "sections": [
+      "runbook-throttling-and-quota-exhaustion/stay-under-the-limit"
+    ]
+  },
+  {
+    "id": "Q-031",
+    "question": "Where in the dashboard do I revoke a compromised key?",
+    "sections": [
+      "runbook-rotating-a-compromised-api-key/revoke-the-old-key"
+    ]
+  },
+  {
+    "id": "Q-032",
+    "question": "Which endpoint do I call to replay events that ended up in the dead-letter queue?",
+    "sections": [
+      "runbook-replaying-dead-lettered-events/replay-the-events"
+    ]
+  },
+  {
+    "id": "Q-033",
+    "question": "How long can a replay job run before it is cancelled automatically?",
+    "sections": [
+      "runbook-replaying-dead-lettered-events/watch-the-replay"
+    ]
+  },
+  {
+    "id": "Q-035",
+    "question": "What is the name of the sandbox destination that every new workspace starts with?",
+    "sections": [
+      "onboarding/your-first-destination"
+    ]
+  },
+  {
+    "id": "Q-036",
+    "question": "In which release was the batch endpoint introduced?",
+    "sections": [
+      "release-notes/platform-releases"
+    ]
+  },
+  {
+    "id": "Q-038",
+    "question": "Which workspace role is needed to create API keys?",
+    "sections": [
+      "faq/accounts-and-access"
+    ]
+  },
+  {
+    "id": "Q-039",
+    "question": "How long can a workspace name be?",
+    "sections": [
+      "faq/naming-and-limits"
+    ]
+  },
+  {
+    "id": "Q-040",
+    "question": "What prefix do route IDs start with?",
+    "sections": [
+      "glossary"
+    ]
+  },
+  {
+    "id": "Q-042",
+    "question": "How quickly does a revoked API key stop working, and after how many idle days is an unused key disabled on its own?",
+    "sections": [
+      "runbook-rotating-a-compromised-api-key/revoke-the-old-key",
+      "authentication/key-lifetime"
+    ]
+  },
+  {
+    "id": "Q-043",
+    "question": "Where is the eu-central region located, and in which release did it become available?",
+    "sections": [
+      "regions-and-slos/regions-and-availability-targets",
+      "release-notes/platform-releases"
+    ]
+  },
+  {
+    "id": "Q-044",
+    "question": "When did the ap-southeast region become available, and what monthly availability target does it have on the Business and Enterprise tiers?",
+    "sections": [
+      "regions-and-slos/regions-and-availability-targets",
+      "release-notes/platform-releases"
+    ]
+  },
+  {
+    "id": "Q-045",
+    "question": "In which release did the batch endpoint arrive, and how many events can a batch request hold?",
+    "sections": [
+      "api-reference/limits",
+      "release-notes/platform-releases"
+    ]
+  },
+  {
+    "id": "Q-046",
+    "question": "When were audit logs introduced, and how long does the Business tier keep them?",
+    "sections": [
+      "data-retention-and-privacy/retention-by-plan-tier",
+      "release-notes/platform-releases"
+    ]
+  },
+  {
+    "id": "Q-047",
+    "question": "Which Relay version added support for sending traffic through an HTTP proxy, and what is the oldest Relay version still supported?",
+    "sections": [
+      "deployment-ferrycast-relay/upgrades",
+      "release-notes/relay-releases"
+    ]
+  },
+  {
+    "id": "Q-048",
+    "question": "What default retry delay does a rate-limited error carry, and what ceiling should clients put on their retry backoff?",
+    "sections": [
+      "api-reference/errors",
+      "runbook-throttling-and-quota-exhaustion/respond-to-throttling"
+    ]
+  },
+  {
+    "id": "Q-049",
+    "question": "How long does the dead-letter queue keep events, and how long after the first attempt can failed deliveries be redelivered by hand?",
+    "sections": [
+      "architecture/retries-and-the-dead-letter-queue",
+      "runbook-delivery-failures-and-retries/redeliver-events"
+    ]
+  },
+  {
+    "id": "Q-050",
+    "question": "What algorithm signs webhook deliveries, and what encrypts event payloads at rest?",
+    "sections": [
+      "architecture/signing",
+      "data-retention-and-privacy/encryption-and-access"
+    ]
+  },
+  {
+    "id": "Q-051",
+    "question": "What are the per-workspace limits on active API keys and on routes?",
+    "sections": [
+      "authentication/creating-keys",
+      "api-reference/limits"
+    ]
+  },
+  {
+    "id": "Q-052",
+    "question": "Who is allowed to create API keys, and where do I go to revoke a compromised one?",
+    "sections": [
+      "faq/accounts-and-access",
+      "runbook-rotating-a-compromised-api-key/revoke-the-old-key"
+    ]
+  },
+  {
+    "id": "Q-055",
+    "question": "Which HTTP statuses should I expect for an accepted event, for a request whose body fails validation, and for a throttled request?",
+    "sections": [
+      "architecture/the-request-path",
+      "api-reference/errors",
+      "runbook-throttling-and-quota-exhaustion/what-throttling-is"
+    ]
+  },
+  {
+    "id": "Q-056",
+    "question": "How much does Ferrycast cost per million events?",
+    "sections": []
+  },
+  {
+    "id": "Q-057",
+    "question": "Is Ferrycast HIPAA compliant, and will you sign a business associate agreement?",
+    "sections": []
+  },
+  {
+    "id": "Q-058",
+    "question": "How many workspaces can a single organisation create?",
+    "sections": []
+  },
+  {
+    "id": "Q-059",
+    "question": "Is there an official Rust SDK for Ferrycast?",
+    "sections": []
+  },
+  {
+    "id": "Q-060",
+    "question": "Are events guaranteed to reach a webhook in the same order I sent them?",
+    "sections": []
+  },
+  {
+    "id": "Q-061",
+    "question": "Does Ferrycast guarantee exactly-once delivery to destinations?",
+    "sections": []
+  },
+  {
+    "id": "Q-063",
+    "question": "Does the Ferrycast dashboard support single sign-on with SAML?",
+    "sections": []
+  },
+  {
+    "id": "Q-064",
+    "question": "Does Ferrycast offer a GraphQL API?",
+    "sections": []
+  },
+  {
+    "id": "Q-066",
+    "question": "Do customers receive service credits when the availability SLO is missed?",
+    "sections": []
+  },
+  {
+    "id": "Q-067",
+    "question": "Which IP addresses does Ferrycast use to send webhooks, so I can allowlist them?",
+    "sections": []
+  },
+  {
+    "id": "Q-069",
+    "question": "How long is event data retained by default?",
+    "sections": [
+      "data-retention-and-privacy/event-data",
+      "onboarding/data-retention-in-your-workspace"
+    ]
+  },
+  {
+    "id": "Q-070",
+    "question": "What request rate is each API key allowed?",
+    "sections": [
+      "api-reference/limits",
+      "runbook-throttling-and-quota-exhaustion/read-the-rate-limit-headers"
+    ]
+  },
+  {
+    "id": "Q-071",
+    "question": "What is the longest time an API key can stay valid?",
+    "sections": [
+      "authentication/key-lifetime",
+      "runbook-rotating-a-compromised-api-key/prevent-a-repeat"
+    ]
+  },
+  {
+    "id": "Q-072",
+    "question": "How many delivery attempts does Ferrycast make for one event before giving up on it?",
+    "sections": [
+      "architecture/retries-and-the-dead-letter-queue",
+      "runbook-delivery-failures-and-retries/understand-how-failures-are-handled"
+    ]
+  },
+  {
+    "id": "Q-073",
+    "question": "What availability can I expect each month on the Standard tier?",
+    "sections": [
+      "regions-and-slos/regions-and-availability-targets",
+      "faq/reliability"
+    ]
+  },
+  {
+    "id": "Q-074",
+    "question": "How many destinations can one route deliver to?",
+    "sections": [
+      "architecture/routes-and-filters",
+      "api-reference/limits"
+    ]
+  },
+  {
+    "id": "Q-076",
+    "question": "What prefix do test API keys start with?",
+    "sections": [
+      "authentication/live-and-test-keys"
+    ]
+  },
+  {
+    "id": "Q-077",
+    "question": "How many metadata attributes can I attach to one event?",
+    "sections": [
+      "api-reference/limits"
+    ]
+  },
+  {
+    "id": "Q-078",
+    "question": "How quickly does Ferrycast carry out a data deletion request?",
+    "sections": [
+      "data-retention-and-privacy/deletion"
+    ]
+  },
+  {
+    "id": "Q-079",
+    "question": "How old can the timestamp of a webhook request be before signature verification rejects it?",
+    "sections": [
+      "runbook-delivery-failures-and-retries/check-signature-verification"
+    ]
+  }
+]

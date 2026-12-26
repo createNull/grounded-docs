@@ -84,3 +84,62 @@ def test_section_text_of_a_chunk_is_without_the_heading_prefix(
     assert heading_prefix(("A", "B"), strategy) == prefix
     built = chunk(heading_path=("A", "B"), strategy=strategy, text=prefix + "one")
     assert built.section_text == "one"
+
+
+def test_the_fingerprint_ignores_pages_cuts_white_space_and_unseen_characters() -> None:
+    one = section("a", block("The lamp is on.  It is\nwarm."))
+    other = section("b", block("The lamp\u200b is on.", page=2), block("It is warm.", page=3))
+
+    assert one.fingerprint == other.fingerprint
+
+
+@pytest.mark.parametrize(
+    "blocks",
+    [
+        pytest.param((block("The lamp is off."), block("Warm", hidden=True)), id="a-word"),
+        pytest.param((block("The lamp is on."), block("Warm")), id="a-hidden-flag"),
+        pytest.param((block("The lamp is"), block("on. Warm", hidden=True)), id="moved-to-hidden"),
+        pytest.param((block("The lamp is on.Wa"), block("rm", hidden=True)), id="another-border"),
+    ],
+)
+def test_the_fingerprint_sees_what_a_reader_would(blocks: tuple[Block, ...]) -> None:
+    original = section("a", block("The lamp is on."), block("Warm", hidden=True))
+
+    assert section("a", *blocks).fingerprint != original.fingerprint
+
+
+def test_the_fingerprint_sees_the_end_of_a_table_row() -> None:
+    one = Block(kind="table", text="Basic | 5\nnew Pro | 9", page=1, hidden_suspect=False)
+    other = one.model_copy(update={"text": "Basic | 5 new\nPro | 9"})
+    cut = (one.model_copy(update={"text": line}) for line in one.text.split("\n"))
+
+    assert section("a", one).fingerprint != section("a", other).fingerprint
+    assert section("a", one).fingerprint == section("a", *cut).fingerprint
+
+
+def _table(text: str, page: int = 1) -> Block:
+    return Block(kind="table", text=text, page=page, hidden_suspect=False)
+
+
+def test_the_fingerprint_ignores_a_header_row_that_stands_again() -> None:
+    whole = section("a", _table("Plan | Days\nBasic | 5\nPro | 9"))
+    groups = section("a", _table("Plan | Days\nBasic | 5\n\nPlan | Days\nPro | 9"))
+    pages = section("a", _table("Plan | Days\nBasic | 5"), _table("Plan | Days\nPro | 9", 2))
+
+    assert whole.fingerprint == groups.fingerprint == pages.fingerprint
+
+
+@pytest.mark.parametrize("between", [block("And:"), _table("Region | City\nWest | Ghent")])
+def test_the_fingerprint_sees_the_header_row_of_another_table(between: Block) -> None:
+    first = _table("Plan | Days\nBasic | 5")
+
+    with_header = section("a", first, between, _table("Plan | Days\nPro | 9"))
+    without = section("a", first, between, _table("Pro | 9"))
+
+    assert with_header.fingerprint != without.fingerprint
+
+
+def test_the_fingerprint_of_hidden_text_is_another_one() -> None:
+    shown, hidden = section("a", block("Warm")), section("a", block("Warm", hidden=True))
+
+    assert shown.fingerprint != hidden.fingerprint

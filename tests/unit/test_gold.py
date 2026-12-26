@@ -1,14 +1,17 @@
 """The truth of the retrieval eval, from the registry; no model and no database."""
 
+import json
 from functools import cache
 
 import pytest
 
+from grounded_docs.diffing.answers import load_questions as load_diff_questions
 from grounded_docs.domain.document import Document
 from grounded_docs.evals.retrieval import RetrievalCase, holds
 from grounded_docs.ingest.pdf import PdfSource
 from grounded_docs.retrieval.chunkers import chunk_fixed, chunk_sections
-from tools.corpus.gold import passages, retrieval_cases, top_level_ids
+from tools.corpus.diff_questions import DIFF_QUESTIONS_PATH, render_diff_questions
+from tools.corpus.gold import fact_sections, passages, retrieval_cases, top_level_ids
 from tools.corpus.questions import load_questions
 from tools.corpus.registry import Fact, V2Added, V2Removed, V2Value, load_registry
 from tools.corpus.render import (
@@ -120,3 +123,44 @@ def test_top_level_ids_maps_every_section_key_in_order(version: Version) -> None
 def test_top_level_ids_rejects_another_number_of_sections() -> None:
     with pytest.raises(ValueError):
         top_level_ids(document("v1"), "v2")
+
+
+@pytest.mark.parametrize("version", VERSIONS)
+def test_fact_sections_names_the_one_section_that_holds_each_fact(version: Version) -> None:
+    held = passages(load_registry(), version)
+    found = fact_sections(document(version), held)
+
+    by_id = {s.section_id: s for s in document(version).sections}
+    assert list(found) == list(held)
+    assert all(holds(by_id[found[i]].text, held[i]) for i in held)
+
+
+def test_fact_sections_rejects_a_fact_that_is_nowhere() -> None:
+    with pytest.raises(ValueError, match="F-000 is in 0 sections"):
+        fact_sections(document("v1"), {"F-000": "A sentence that no section has."})
+
+
+def test_fact_sections_rejects_a_passage_that_is_in_two_sections() -> None:
+    first, second, *_ = document("v1").sections
+    twice = second.model_copy(update={"blocks": (*second.blocks, *first.blocks)})
+    text = plain(first.blocks[0].text)
+
+    with pytest.raises(ValueError, match="F-000 is in 2 sections"):
+        fact_sections(Document(version="v1", sections=(first, twice)), {"F-000": text})
+
+
+def test_the_diff_questions_file_is_up_to_date() -> None:
+    assert DIFF_QUESTIONS_PATH.read_text(encoding="utf-8") == render_diff_questions()
+
+
+def test_the_diff_questions_are_the_tuning_questions_with_their_sections() -> None:
+    questions = load_questions().questions
+    made = load_diff_questions(DIFF_QUESTIONS_PATH.read_text(encoding="utf-8"))
+
+    assert [q.id for q in made] == [q.id for q in questions if not q.holdout]
+    assert not {q.id for q in questions if q.holdout} & {q.id for q in made}
+    by_id = {q.id: q for q in questions}
+    for entry in json.loads(DIFF_QUESTIONS_PATH.read_text(encoding="utf-8")):
+        question = by_id[entry["id"]]
+        assert entry["question"] == question.text
+        assert bool(entry["sections"]) == bool(question.gold_fact_ids)
