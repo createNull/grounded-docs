@@ -79,21 +79,22 @@ _ANY_NUMBER_WORD = re.compile(_WORD, re.IGNORECASE)
 _WORD_BEFORE_A_UNIT = re.compile(rf"{_WORD}(?=[ \t-]{_UNIT})", re.IGNORECASE)
 
 _MARKS = re.compile(r"[*`\\]+")
-# "page: 9" and "pages 5, 6 and 9", but not "records per page: 9".
-_PAGES = re.compile(
-    r"(?<!\w)(?<!per )(?:(?:pages|pp\.):?\s*\d+(?:(?:\s*(?:,|-|and|&))+\s*\d+)*"
-    r"|(?:page|p\.):?\s*\d+(?:\s*-\s*\d+)?)",
-    re.IGNORECASE,
+# "page: 9" and "pages 4-5", but not "records per page: 9".
+_PAGES = r"(?<!\w)(?<!per )(?:pages?|pp?\.):?\s*\d+(?:-\d+)?"
+# With the least length of a list: "one (1) zorp" is none.
+_LISTS = {
+    re.compile(r"^[\s>#\u2022-]*(\d+)[.)](?=\s)", re.MULTILINE): 1,
+    re.compile(r"(?:(?<=[;:.] )|(?<=\n)|(?<!.))(\d+)\.(?=\s)"): 2,
+    re.compile(r"[(\[](\d+)[)\]]"): 2,
+    re.compile(r"(?<!\S)(\d+)\)"): 2,
+}
+_DASHES = str.maketrans(
+    dict.fromkeys("\u2010\u2011\u2012\u2013\u2212", "-") | dict.fromkeys("\u2014\u2015", " - ")
 )
-_LISTS = (
-    re.compile(r"^[\s>#\u2022-]*(\d+)[.)](?=\s)", re.MULTILINE),
-    re.compile(r"[(\[](\d+)[)\]]"),
-    re.compile(r"(?<!\S)(\d+)\)"),
-)
-_DASHES = str.maketrans(dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-"))
 _VERSION_MARK = re.compile(r"(?<![\w/.-])v(?=\d+\.\d)", re.IGNORECASE)
-_HOST = re.compile(r"https?://[^\s/]+(?=/)", re.IGNORECASE)
-_PER_UNIT = re.compile(rf"\bper (?={_UNIT})", re.IGNORECASE)
+_HOST = re.compile(r"https?://([^\s/]+)", re.IGNORECASE)
+_PER_UNIT = re.compile(rf"\bper ({_UNIT})", re.IGNORECASE)
+_IN_ONE_UNIT = re.compile(rf"\b(?:in|per|every|each) (?:one|1) ({_UNIT})", re.IGNORECASE)
 _ENDPOINT = re.compile(r"(GET|POST|PUT|PATCH|DELETE)\s+(\S+)")
 
 
@@ -110,16 +111,19 @@ def _plain(text: str) -> str:
     return _HOST.sub(r"\g<0> ", _VERSION_MARK.sub("", text))
 
 
-def _cleaned(text: str, citations: Iterable[Citation] = ()) -> str:
+def _cleaned(text: str, citations: Sequence[Citation]) -> str:
     """Without what only says where something stands: section IDs, pages and list numbers."""
     text = _MARKS.sub("", _plain(text))
     for section_id in sorted({c.section_id for c in citations}, key=len, reverse=True):
         text = re.sub(rf"(?<![\w/-]){re.escape(section_id)}(?![\w/-])", " ", text)
-    text = _PAGES.sub(" ", text)
-    for enumerator in _LISTS:
+    # "pages 5, 6 and 9": the next numbers only if they are cited, or they could be values.
+    cited = "|".join(sorted({str(c.page) for c in citations}, key=len, reverse=True))
+    more = rf"(?:(?:\s*(?:,|and|&))+\s*(?:{cited})(?!\w|[.,]\d))*" if cited else ""
+    text = re.sub(_PAGES + more, " ", text, flags=re.IGNORECASE)
+    for enumerator, least in _LISTS.items():
         numbers = {int(number) for number in enumerator.findall(text)}
         # Else "403. The key" would lose its value.
-        if numbers == set(range(1, len(numbers) + 1)):
+        if len(numbers) >= least and numbers == set(range(1, len(numbers) + 1)):
             text = enumerator.sub(" ", text)
     return text
 
@@ -160,17 +164,23 @@ def _numbers(text: str, *, all_words: bool = False) -> list[_Number]:
     end = 0
     for match in _NUMBER.finditer(text):
         unit = None if match["unit"] is None else _UNIT_OF[match["unit"].lower()]
-        # "5-10 seconds": the unit is that of both.
+        value = match["value"].replace(",", "")
+        # "5-10 seconds": the unit is that of both. "429 - 30 seconds" is no range.
         if (
             found
             and unit
             and found[-1].unit is None
             and _RANGE.fullmatch(text[end : match.start()])
+            and _is_less(found[-1].value, value)
         ):
             found[-1] = _Number(found[-1].value, unit)
-        found.append(_Number(match["value"].replace(",", ""), unit))
+        found.append(_Number(value, unit))
         end = match.end()
     return found
+
+
+def _is_less(one: str, other: str) -> bool:
+    return max(one.count("."), other.count(".")) <= 1 and Decimal(one) < Decimal(other)
 
 
 def _amount(value: str, unit: str) -> tuple[str, Decimal]:
@@ -259,15 +269,22 @@ def _unsupported(
     """What a cleaned text states and the passages of `facts` do not: numbers, identifiers, and
     the text values in `values`. What the question states is always allowed."""
     allowed = [_plain(case.question), *(_plain(fact.passage) for fact in facts)]
-    allowed = [_PER_UNIT.sub("per 1 ", source) for source in allowed]  # "in one minute"
+    rates = {m[1].lower() for source in allowed for m in _PER_UNIT.finditer(source)}
+    text = _IN_ONE_UNIT.sub(lambda m: f"per {m[1]}" if m[1].lower() in rates else m[0], text)
     stated = [(number, source) for source in allowed for number in _numbers(source)]
     known = {case.version.casefold()}.union(*map(_identifiers, allowed))
-    for name in filter(_is_name, known):  # also in "ZES-64-encrypted"
-        text = re.sub(rf"(?<![\w/]){_spelled(name)}(?![\w/])", " ", text, flags=re.IGNORECASE)
+    for name in filter(_is_name, known):  # also in "ZES-64-encrypted", but not in "ZES-64-QX"
+        end = r"(?![\w/]|\.\w|-(?!(?-i:[a-z]{4})))"
+        text = re.sub(rf"(?<![\w/-]){_spelled(name)}{end}", " ", text, flags=re.IGNORECASE)
     wrong = {
         ("number", f"{said.value} {said.unit or ''}".strip())
         for said in _numbers(text)
         if not any(_same_number(said, other, where) for other, where in stated)
+    }
+    wrong |= {
+        ("host", host)
+        for host in _HOST.findall(text)
+        if not any(_found_in(host, source, case=False) for source in allowed)
     }
     # An example of a prefix, such as "x_123" for "x_".
     prefixes = tuple(fact.value.casefold() for fact in facts if fact.value.endswith("_"))

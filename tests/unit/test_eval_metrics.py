@@ -117,8 +117,13 @@ def unsupported(claim: str, *facts: EvalFact, others: tuple[EvalFact, ...] = ())
         ("5", None, "See pages 4-5.", False),
         ("5", None, "See p. 5.", False),
         ("5", None, "See page: **5**.", False),
-        ("6", None, "See pages 5, 6 and 9.", False),
-        ("6", None, "See pp. 5, 6.", False),
+        ("600", None, "Page 9 \u2013 600 zorps; page 21 \u2013 300.", True),
+        ("600", None, "Page 9\u2014600 zorps.", True),
+        ("429", None, "See pages 5 and 1, 429 is returned.", True),
+        ("1", None, "See pages 5 and 1.", False),
+        ("1", None, "See pp. 5, 1.", False),
+        ("2", None, "The limits: 1. A zorp; 2. A list.", False),
+        ("429", None, "HTTP 429 - 30 seconds of delay.", True),
         ("200", None, "Zorps per page: 200", True),
         ("2", None, "1. A list.\n2. Its end.", False),
         ("2", None, "- 1. A list.\n- 2. Its end.", False),
@@ -191,6 +196,7 @@ def test_every_gold_fact_must_be_there() -> None:
         ("The zorp is 30 seconds (page: 7).", 0),
         ("The zorp is 30-second/0.5-minute.", 0),
         ("The zorp is 30-second/7-day.", 1),
+        ("The zorp is 30 seconds, one (1) time.", 1),
     ],
 )
 def test_a_claim_may_state_only_the_numbers_of_its_passages(claim: str, expected: int) -> None:
@@ -246,7 +252,8 @@ def test_a_name_with_a_digit_may_be_written_in_another_way() -> None:
     gold = fact("F-901", "ZES-64")
     assert unsupported("It is ZES-64, ZES 64 or zes64.", gold) == 0
     assert unsupported("It is ZES-64-encrypted.", gold) == 0
-    assert unsupported("It is ZES-65.", gold) == 1
+    for other in ("ZES-65", "ZES-64-QX", "ZES-64-qx", "RQ-ZES-64", "ZES-64.x"):
+        assert unsupported(f"It is {other}.", gold) == 1, other
 
 
 def test_an_example_of_a_prefix() -> None:
@@ -259,6 +266,16 @@ def test_per_minute_is_in_one_minute() -> None:
     gold = fact("F-901", "30", "zorps per minute")
     assert unsupported("It is 30 zorps in one minute.", gold) == 0
     assert unsupported("It is 30 zorps in one hour.", gold) == 1
+    assert unsupported("It is 30 zorps per minute, then blocked for one minute.", gold) == 1
+    assert unsupported("It is 30 zorps per minute, so wait 60 seconds.", gold) == 1
+
+
+def test_the_host_of_a_url_needs_a_passage() -> None:
+    gold = fact("F-901", "POST /v1/zorps")
+    host = fact("F-902", "in.zorp.example")
+    text = "Call POST https://in.zorp.example/v1/zorps."
+    assert unsupported(text, gold) == 1
+    assert unsupported(text, gold, host) == 0
 
 
 def test_a_year_is_365_days() -> None:

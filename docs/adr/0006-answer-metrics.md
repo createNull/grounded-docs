@@ -48,12 +48,13 @@ Pros:
 
 - The same answer always gets the same score, and a reader can check each score by hand. The scores
   of a results file can also be computed again after a change of the metrics, without a model run.
+  Only `retrieved_gold_at_5` cannot, because a record does not say what the searches found.
 - It costs no model time, and it cannot be talked into anything by an answer.
 
 Cons:
 
-- It sees only values: numbers with units of time, size and percent, names and paths with a digit,
-  and the names that are the value of a fact, as they are written there. A claim that gives a true
+- It sees only values: numbers with their units of time, size and percent, names and paths with a
+  digit, the hosts of URLs, and the names that are the value of a fact, as they are written there. A claim that gives a true
   value to the wrong thing, a number word without a unit ("five zones"), a value of lower-case words,
   or something false without a value passes.
 - It knows only the ways to write a value that somebody thought of. "One thousand", a date for a

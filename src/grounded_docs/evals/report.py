@@ -303,7 +303,8 @@ def _how_to_read() -> list[str]:
         "- unsupported_claims: claims with a value that the facts in their citations do not have,"
         " and one more for an answer text with such a value that no claim has. An answer that"
         " abstains cites nothing, so its text may state any fact. The values are numbers with"
-        " units of time, size and percent, names and paths with a digit, and the names that are"
+        " their units of time, size and percent (other units are not read), names and paths with a"
+        " digit, the hosts of URLs, and the names that are"
         " the value of another fact, as they are written there.",
         "- What unsupported_claims does not see: a true value that is said of the wrong thing, a"
         " number word without a unit (`five zones`), a value of lower-case words, and everything"
