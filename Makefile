@@ -40,6 +40,7 @@ corpus:
 	uv run python -m tools.corpus.stats
 	DYLD_FALLBACK_LIBRARY_PATH="$(shell brew --prefix 2>/dev/null)/lib" uv run python -m tools.corpus.render
 	uv run python -m tools.corpus.diff_questions
+	uv run python -m tools.corpus.eval_cases
 
 eval-retrieval:
 	uv run python -m tools.corpus.retrieval_eval
@@ -55,6 +56,23 @@ eval-diff:
 		--control $(CONTROL) $(if $(MODEL),--model $(MODEL)) --out "$$out" && \
 	uv run python -m tools.corpus.diff_eval "$$out" "$$sha"
 
-eval-smoke eval-full eval-estimate:
-	@echo "$@: not implemented" >&2
-	@exit 1
+# HOLDOUT=1 also asks the holdout questions; for a release only.
+TRIALS ?= 1
+VARIANT ?= baseline
+EVAL_CASES := data/corpus/eval-cases.json
+EVAL_HOLDOUT = $(if $(filter 1 yes true,$(HOLDOUT)),--holdout)
+
+eval-smoke eval-full:
+	suite=$(patsubst eval-%,%,$@) && sha=$$(git describe --always --dirty --exclude '*') && \
+	out="$(OUT)" && out=$${out:-eval/reports/$$suite-$$(date +%Y%m%d-%H%M%S)-$(VARIANT).jsonl} && \
+	mkdir -p "$$(dirname "$$out")" && \
+	uv run gdocs eval $(EVAL_CASES) --suite $$suite --trials $(TRIALS) --variant $(VARIANT) \
+		$(if $(MODEL),--model $(MODEL)) $(EVAL_HOLDOUT) --commit "$$sha" --out "$$out" && \
+	uv run gdocs eval-report "$$out"
+
+# The time of `eval-full`, from the times of a smoke run; FROM=... takes another results file.
+eval-estimate:
+	from="$(FROM)" && from=$${from:-$$(ls eval/reports/smoke-*.jsonl 2>/dev/null | sort | tail -n 1)} && \
+	if [ -z "$$from" ]; then echo "no eval/reports/smoke-*.jsonl; run make eval-smoke or set FROM" >&2; exit 1; fi && \
+	uv run gdocs eval $(EVAL_CASES) --suite full --trials $(TRIALS) $(EVAL_HOLDOUT) \
+		--estimate-from "$$from"

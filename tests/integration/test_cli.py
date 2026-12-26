@@ -20,6 +20,8 @@ from grounded_docs.domain.document import (
     Section,
     Strategy,
 )
+from grounded_docs.evals.cases import EvalCase, EvalFact, EvalSet
+from grounded_docs.evals.results import read_records
 from grounded_docs.ingest.pdf import PdfSource
 from grounded_docs.llm.base import ToolCall
 from grounded_docs.retrieval.embedder import MODEL_ID, QUERY_PREFIX
@@ -495,3 +497,71 @@ def test_diff_answers_the_questions_from_both_stored_versions(
     assert "Q-2 unchanged: How soft?" in result.output
     assert "control questions: changed 0 of 1" in result.output
     assert scripts == []
+
+
+def _eval_cases(path: Path, document: Document, passage: str) -> str:
+    """One invented case about the section "ferns" of a stored version."""
+    fact = EvalFact(
+        id="F-901",
+        version=document.version,
+        section_id="ferns",
+        passage=passage,
+        value="3",
+        unit="days",
+    )
+    case = EvalCase(
+        question_id="Q-901",
+        version=document.version,
+        question="How often are the ferns watered?",
+        type="single_hop",
+        split="dev",
+        suites=("smoke",),
+        expected_status="answered",
+        gold_fact_ids=(fact.id,),
+    )
+    made = EvalSet(facts=(fact,), canaries=(), cases=(case,))
+    path.write_text(made.model_dump_json(), encoding="utf-8")
+    return str(path)
+
+
+def test_eval_scores_an_answer_from_the_stored_version(
+    two_versions: tuple[Document, Document],
+    agent_settings: None,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    old, _ = two_versions
+    script = _script(old, "ferns")
+    monkeypatch.setattr(cli, "OllamaProvider", lambda model_id: FakeProvider(script, model_id))
+    cases = _eval_cases(tmp_path / "cases.json", old, "Ferns are watered every 3 days.")
+    out = tmp_path / "out.jsonl"
+
+    result = runner.invoke(app, ["eval", cases, "--out", str(out)])
+
+    assert result.exit_code == 0, result.output
+    (record,) = read_records(out.read_text(encoding="utf-8"))
+    assert record.metrics["retrieved_gold_at_5"] is True
+    assert record.metrics["status_correct"] is True
+    assert record.metrics["unsupported_claims"] == 0
+    assert record.metrics["answer_correct"] is False  # "It is." has no value
+
+
+def test_eval_of_a_stale_version_asks_nothing(
+    two_versions: tuple[Document, Document],
+    agent_settings: None,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    def refuse(model_id: str) -> None:
+        raise AssertionError("no model may be made")
+
+    monkeypatch.setattr(cli, "OllamaProvider", refuse)
+    _, new = two_versions  # it says 5 days
+    cases = _eval_cases(tmp_path / "cases.json", new, "Ferns are watered every 3 days.")
+    out = tmp_path / "out.jsonl"
+
+    result = runner.invoke(app, ["eval", cases, "--out", str(out)])
+
+    assert result.exit_code == 1
+    assert "run `gdocs ingest` and `gdocs index`" in result.output
+    assert not out.exists()

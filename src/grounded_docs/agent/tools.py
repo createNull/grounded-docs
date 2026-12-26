@@ -7,7 +7,7 @@ model wrote is echoed only as one quoted line.
 
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from typing import Literal
@@ -363,12 +363,20 @@ def _parse(tool: str, arguments: Mapping[str, JsonValue]) -> _Arguments:
 
 class DocumentTools:
     def __init__(
-        self, conn: Conn, embedder: Embedder, *, strategy: Strategy, mode: SearchMode
+        self,
+        conn: Conn,
+        embedder: Embedder,
+        *,
+        strategy: Strategy,
+        mode: SearchMode,
+        on_found: Callable[[Sequence[Chunk]], None] | None = None,
     ) -> None:
+        """`on_found` gets the chunks of each successful search, in the order of their rank."""
         self._conn = conn
         self._embedder = embedder
         self._strategy: Strategy = strategy
         self._mode: SearchMode = mode
+        self._on_found = on_found
 
     def run(self, call: ToolCall) -> ToolResult:
         """A mistake of the model gives a result with an error; other failures raise."""
@@ -428,6 +436,8 @@ class DocumentTools:
                 "This version is stored, but it has no search index. Do not answer from another"
                 " version: say that this one cannot be searched.",
             ) from None
+        if self._on_found is not None:
+            self._on_found([result.chunk for result in found])
         if not found:
             return ["No passage matches this query. Try other words."]
         return [_chunk_passage(result.chunk) for result in found]

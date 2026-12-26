@@ -1,0 +1,3221 @@
+{
+  "facts": [
+    {
+      "id": "F-001",
+      "version": "v1",
+      "section_id": "overview/core-concepts",
+      "passage": "Ferrycast delivers events to 3 destination types: webhooks, message queues and data warehouses.",
+      "value": "3",
+      "unit": null
+    },
+    {
+      "id": "F-002",
+      "version": "v1",
+      "section_id": "overview/the-http-api",
+      "passage": "The Ferrycast HTTP API is served under the base path /v1.",
+      "value": "/v1",
+      "unit": null
+    },
+    {
+      "id": "F-003",
+      "version": "v1",
+      "section_id": "overview/core-concepts",
+      "passage": "Customers choose one of 3 regions for data residency.",
+      "value": "3",
+      "unit": null
+    },
+    {
+      "id": "F-004",
+      "version": "v1",
+      "section_id": "overview/the-relay",
+      "passage": "The Ferrycast Relay is distributed as a container image that forwards events from private networks.",
+      "value": "container image",
+      "unit": null
+    },
+    {
+      "id": "F-005",
+      "version": "v1",
+      "section_id": "overview/the-http-api",
+      "passage": "The API accepts event payloads encoded as JSON.",
+      "value": "JSON",
+      "unit": null
+    },
+    {
+      "id": "F-006",
+      "version": "v1",
+      "section_id": "overview/the-http-api",
+      "passage": "The maximum size of a single event is 256 KB.",
+      "value": "256",
+      "unit": "KB"
+    },
+    {
+      "id": "F-007",
+      "version": "v1",
+      "section_id": "architecture/delivery",
+      "passage": "Webhook deliveries time out after 10 seconds.",
+      "value": "10",
+      "unit": "seconds"
+    },
+    {
+      "id": "F-008",
+      "version": "v1",
+      "section_id": "architecture/the-request-path",
+      "passage": "The ingestion API acknowledges an accepted event with HTTP status 202.",
+      "value": "202",
+      "unit": null
+    },
+    {
+      "id": "F-009",
+      "version": "v1",
+      "section_id": "architecture/retries-and-the-dead-letter-queue",
+      "passage": "Delivery retries use exponential backoff that starts at 5 seconds.",
+      "value": "5",
+      "unit": "seconds"
+    },
+    {
+      "id": "F-010",
+      "version": "v1",
+      "section_id": "architecture/retries-and-the-dead-letter-queue",
+      "passage": "Events that exhaust all delivery attempts are kept in a dead-letter queue for 7 days.",
+      "value": "7",
+      "unit": "days"
+    },
+    {
+      "id": "F-011",
+      "version": "v1",
+      "section_id": "architecture/durable-storage",
+      "passage": "Ferrycast writes each accepted event to durable storage in 3 availability zones before acknowledging it.",
+      "value": "3",
+      "unit": null
+    },
+    {
+      "id": "F-012",
+      "version": "v1",
+      "section_id": "architecture/routes-and-filters",
+      "passage": "A route can define at most 25 filter rules.",
+      "value": "25",
+      "unit": null
+    },
+    {
+      "id": "F-013",
+      "version": "v1",
+      "section_id": "architecture/signing",
+      "passage": "Every webhook delivery is signed with HMAC-SHA256.",
+      "value": "HMAC-SHA256",
+      "unit": null
+    },
+    {
+      "id": "F-014",
+      "version": "v1",
+      "section_id": "architecture/the-request-path",
+      "passage": "Event IDs are ULIDs that are 26 characters long.",
+      "value": "26",
+      "unit": null
+    },
+    {
+      "id": "F-015",
+      "version": "v1",
+      "section_id": "architecture/retries-and-the-dead-letter-queue",
+      "passage": "Ferrycast makes at most 8 attempts to deliver one event before dead-lettering it.",
+      "value": "8",
+      "unit": "attempts"
+    },
+    {
+      "id": "F-016",
+      "version": "v1",
+      "section_id": "architecture/routes-and-filters",
+      "passage": "A single route can deliver to at most 10 destinations.",
+      "value": "10",
+      "unit": "destinations"
+    },
+    {
+      "id": "F-017",
+      "version": "v1",
+      "section_id": "api-reference/endpoints",
+      "passage": "POST /v1/events | Send a single event | events:write",
+      "value": "POST /v1/events",
+      "unit": null
+    },
+    {
+      "id": "F-018",
+      "version": "v1",
+      "section_id": "api-reference/endpoints",
+      "passage": "POST /v1/events/batch | Send several events in one request | events:write",
+      "value": "POST /v1/events/batch",
+      "unit": null
+    },
+    {
+      "id": "F-019",
+      "version": "v1",
+      "section_id": "api-reference/endpoints",
+      "passage": "GET /v1/events/:event_id | Retrieve one event | events:read",
+      "value": "GET /v1/events/:event_id",
+      "unit": null
+    },
+    {
+      "id": "F-020",
+      "version": "v1",
+      "section_id": "api-reference/endpoints",
+      "passage": "GET /v1/routes | List routes | routes:read",
+      "value": "GET /v1/routes",
+      "unit": null
+    },
+    {
+      "id": "F-021",
+      "version": "v1",
+      "section_id": "api-reference/endpoints",
+      "passage": "POST /v1/routes | Create a route | routes:write",
+      "value": "POST /v1/routes",
+      "unit": null
+    },
+    {
+      "id": "F-022",
+      "version": "v1",
+      "section_id": "api-reference/endpoints",
+      "passage": "GET /v1/destinations | List destinations | destinations:read",
+      "value": "GET /v1/destinations",
+      "unit": null
+    },
+    {
+      "id": "F-023",
+      "version": "v1",
+      "section_id": "api-reference/endpoints",
+      "passage": "POST /v1/destinations | Create a destination | destinations:write",
+      "value": "POST /v1/destinations",
+      "unit": null
+    },
+    {
+      "id": "F-024",
+      "version": "v1",
+      "section_id": "api-reference/endpoints",
+      "passage": "GET /v1/deliveries | List delivery attempts | deliveries:read",
+      "value": "GET /v1/deliveries",
+      "unit": null
+    },
+    {
+      "id": "F-025",
+      "version": "v1",
+      "section_id": "api-reference/errors",
+      "passage": "invalid_payload | 400 | The request body failed validation | No",
+      "value": "400",
+      "unit": null
+    },
+    {
+      "id": "F-026",
+      "version": "v1",
+      "section_id": "api-reference/errors",
+      "passage": "unauthorized | 401 | The API key is missing or not valid | No",
+      "value": "401",
+      "unit": null
+    },
+    {
+      "id": "F-027",
+      "version": "v1",
+      "section_id": "api-reference/errors",
+      "passage": "forbidden | 403 | The key lacks the required scope | No",
+      "value": "403",
+      "unit": null
+    },
+    {
+      "id": "F-028",
+      "version": "v1",
+      "section_id": "api-reference/errors",
+      "passage": "not_found | 404 | The requested object does not exist | No",
+      "value": "404",
+      "unit": null
+    },
+    {
+      "id": "F-029",
+      "version": "v1",
+      "section_id": "api-reference/errors",
+      "passage": "payload_too_large | 413 | The request exceeds a size limit | No",
+      "value": "413",
+      "unit": null
+    },
+    {
+      "id": "F-030",
+      "version": "v1",
+      "section_id": "api-reference/errors",
+      "passage": "rate_limited | see the throttling runbook | The client is sending too fast; default retry delay: 30 seconds | Yes",
+      "value": "30",
+      "unit": "seconds"
+    },
+    {
+      "id": "F-031",
+      "version": "v1",
+      "section_id": "api-reference/errors",
+      "passage": "internal_error | 500 | Ferrycast failed to process the request | Yes",
+      "value": "500",
+      "unit": null
+    },
+    {
+      "id": "F-032",
+      "version": "v1",
+      "section_id": "api-reference/limits",
+      "passage": "Maximum number of events in a batch request | 500 events",
+      "value": "500",
+      "unit": "events"
+    },
+    {
+      "id": "F-033",
+      "version": "v1",
+      "section_id": "api-reference/limits",
+      "passage": "Maximum size of the body of a batch request | 5 MB",
+      "value": "5",
+      "unit": "MB"
+    },
+    {
+      "id": "F-034",
+      "version": "v1",
+      "section_id": "api-reference/limits",
+      "passage": "Maximum length of an event type name | 128 characters",
+      "value": "128",
+      "unit": "characters"
+    },
+    {
+      "id": "F-035",
+      "version": "v1",
+      "section_id": "api-reference/limits",
+      "passage": "Maximum number of routes in a workspace | 100",
+      "value": "100",
+      "unit": null
+    },
+    {
+      "id": "F-036",
+      "version": "v1",
+      "section_id": "api-reference/limits",
+      "passage": "Time for which idempotency keys are remembered | 24 hours",
+      "value": "24",
+      "unit": "hours"
+    },
+    {
+      "id": "F-037",
+      "version": "v1",
+      "section_id": "api-reference/limits",
+      "passage": "Maximum number of metadata attributes on an event | 50",
+      "value": "50",
+      "unit": null
+    },
+    {
+      "id": "F-038",
+      "version": "v1",
+      "section_id": "api-reference/limits",
+      "passage": "Maximum number of records in a page of deliveries | 200",
+      "value": "200",
+      "unit": null
+    },
+    {
+      "id": "F-039",
+      "version": "v1",
+      "section_id": "api-reference/limits",
+      "passage": "Maximum size of a single event | 512 KB",
+      "value": "512",
+      "unit": "KB"
+    },
+    {
+      "id": "F-040",
+      "version": "v1",
+      "section_id": "api-reference/limits",
+      "passage": "Request rate allowed for each API key | 600 requests per minute",
+      "value": "600",
+      "unit": "requests per minute"
+    },
+    {
+      "id": "F-041",
+      "version": "v1",
+      "section_id": "api-reference/limits",
+      "passage": "Maximum number of destinations on a route | 20 destinations",
+      "value": "20",
+      "unit": "destinations"
+    },
+    {
+      "id": "F-043",
+      "version": "v1",
+      "section_id": "api-reference/legacy-v1-batch-upload",
+      "passage": "The legacy batch upload endpoint POST /v1/upload accepts newline-delimited JSON files.",
+      "value": "POST /v1/upload",
+      "unit": null
+    },
+    {
+      "id": "F-044",
+      "version": "v1",
+      "section_id": "api-reference/legacy-v1-batch-upload",
+      "passage": "A legacy batch upload file can be at most 50 MB.",
+      "value": "50",
+      "unit": "MB"
+    },
+    {
+      "id": "F-045",
+      "version": "v1",
+      "section_id": "api-reference/legacy-v1-batch-upload",
+      "passage": "A legacy batch upload is processed asynchronously and finishes within 15 minutes.",
+      "value": "15",
+      "unit": "minutes"
+    },
+    {
+      "id": "F-046",
+      "version": "v1",
+      "section_id": "authentication/presenting-a-key",
+      "passage": "Clients send their API key as a bearer token in the Authorization request header.",
+      "value": "Authorization",
+      "unit": null
+    },
+    {
+      "id": "F-047",
+      "version": "v1",
+      "section_id": "authentication/live-and-test-keys",
+      "passage": "Live API keys start with the prefix fc_live_.",
+      "value": "fc_live_",
+      "unit": null
+    },
+    {
+      "id": "F-048",
+      "version": "v1",
+      "section_id": "authentication/live-and-test-keys",
+      "passage": "Test API keys start with the prefix fc_test_.",
+      "value": "fc_test_",
+      "unit": null
+    },
+    {
+      "id": "F-049",
+      "version": "v1",
+      "section_id": "authentication/creating-keys",
+      "passage": "A workspace can hold at most 50 active API keys.",
+      "value": "50",
+      "unit": null
+    },
+    {
+      "id": "F-050",
+      "version": "v1",
+      "section_id": "authentication/scopes",
+      "passage": "Ferrycast defines 7 API key scopes.",
+      "value": "7",
+      "unit": null
+    },
+    {
+      "id": "F-051",
+      "version": "v1",
+      "section_id": "authentication/creating-keys",
+      "passage": "The full text of a new API key is shown only once, when the key is created.",
+      "value": "once",
+      "unit": null
+    },
+    {
+      "id": "F-052",
+      "version": "v1",
+      "section_id": "authentication/key-lifetime",
+      "passage": "API keys that have not been used for 90 days are disabled automatically.",
+      "value": "90",
+      "unit": "days"
+    },
+    {
+      "id": "F-053",
+      "version": "v1",
+      "section_id": "authentication/key-lifetime",
+      "passage": "An API key expires at most 365 days after it is created.",
+      "value": "365",
+      "unit": "days"
+    },
+    {
+      "id": "F-055",
+      "version": "v1",
+      "section_id": "data-retention-and-privacy/retention-by-plan-tier",
+      "passage": "Standard | Delivery logs | 7 days",
+      "value": "7",
+      "unit": "days"
+    },
+    {
+      "id": "F-056",
+      "version": "v1",
+      "section_id": "data-retention-and-privacy/retention-by-plan-tier",
+      "passage": "Business | Delivery logs | 30 days",
+      "value": "30",
+      "unit": "days"
+    },
+    {
+      "id": "F-057",
+      "version": "v1",
+      "section_id": "data-retention-and-privacy/retention-by-plan-tier",
+      "passage": "Standard | Audit logs | 90 days",
+      "value": "90",
+      "unit": "days"
+    },
+    {
+      "id": "F-058",
+      "version": "v1",
+      "section_id": "data-retention-and-privacy/retention-by-plan-tier",
+      "passage": "Business | Audit logs | 365 days",
+      "value": "365",
+      "unit": "days"
+    },
+    {
+      "id": "F-059",
+      "version": "v1",
+      "section_id": "data-retention-and-privacy/retention-by-plan-tier",
+      "passage": "Enterprise | Audit logs | 730 days",
+      "value": "730",
+      "unit": "days"
+    },
+    {
+      "id": "F-060",
+      "version": "v1",
+      "section_id": "data-retention-and-privacy/deletion",
+      "passage": "Deletion requests are completed within 14 days.",
+      "value": "14",
+      "unit": "days"
+    },
+    {
+      "id": "F-061",
+      "version": "v1",
+      "section_id": "data-retention-and-privacy/deletion",
+      "passage": "Backups that contain deleted data expire after 35 days.",
+      "value": "35",
+      "unit": "days"
+    },
+    {
+      "id": "F-062",
+      "version": "v1",
+      "section_id": "data-retention-and-privacy/encryption-and-access",
+      "passage": "Event payloads are encrypted at rest with AES-256.",
+      "value": "AES-256",
+      "unit": null
+    },
+    {
+      "id": "F-063",
+      "version": "v1",
+      "section_id": "data-retention-and-privacy/event-data",
+      "passage": "Event data is retained for 30 days by default.",
+      "value": "30",
+      "unit": "days"
+    },
+    {
+      "id": "F-065",
+      "version": "v1",
+      "section_id": "regions-and-slos/regions-and-availability-targets",
+      "passage": "eu-central | Frankfurt, Germany | Business and Enterprise | 99.95 percent",
+      "value": "Frankfurt, Germany",
+      "unit": null
+    },
+    {
+      "id": "F-066",
+      "version": "v1",
+      "section_id": "regions-and-slos/regions-and-availability-targets",
+      "passage": "us-east | Virginia, United States | Business and Enterprise | 99.95 percent",
+      "value": "Virginia, United States",
+      "unit": null
+    },
+    {
+      "id": "F-067",
+      "version": "v1",
+      "section_id": "regions-and-slos/regions-and-availability-targets",
+      "passage": "ap-southeast | Singapore | Business and Enterprise | 99.92 percent",
+      "value": "Singapore",
+      "unit": null
+    },
+    {
+      "id": "F-068",
+      "version": "v1",
+      "section_id": "regions-and-slos/regions-and-availability-targets",
+      "passage": "eu-central | Frankfurt, Germany | Business and Enterprise | 99.95 percent",
+      "value": "99.95",
+      "unit": "percent"
+    },
+    {
+      "id": "F-069",
+      "version": "v1",
+      "section_id": "regions-and-slos/regions-and-availability-targets",
+      "passage": "us-east | Virginia, United States | Business and Enterprise | 99.95 percent",
+      "value": "99.95",
+      "unit": "percent"
+    },
+    {
+      "id": "F-070",
+      "version": "v1",
+      "section_id": "regions-and-slos/regions-and-availability-targets",
+      "passage": "ap-southeast | Singapore | Business and Enterprise | 99.92 percent",
+      "value": "99.92",
+      "unit": "percent"
+    },
+    {
+      "id": "F-071",
+      "version": "v1",
+      "section_id": "regions-and-slos/choosing-a-region",
+      "passage": "The region of a workspace is chosen at creation, and moving to another region requires a new workspace.",
+      "value": "a new workspace",
+      "unit": null
+    },
+    {
+      "id": "F-072",
+      "version": "v1",
+      "section_id": "regions-and-slos/regions-and-availability-targets",
+      "passage": "— | — | Standard | 99.9 percent",
+      "value": "99.9",
+      "unit": "percent"
+    },
+    {
+      "id": "F-073",
+      "version": "v1",
+      "section_id": "deployment-ferrycast-relay/installation",
+      "passage": "The Relay image is published as ferrycast/relay.",
+      "value": "ferrycast/relay",
+      "unit": null
+    },
+    {
+      "id": "F-074",
+      "version": "v1",
+      "section_id": "deployment-ferrycast-relay/requirements",
+      "passage": "The Relay needs outbound HTTPS access to ingest.ferrycast.example.",
+      "value": "ingest.ferrycast.example",
+      "unit": null
+    },
+    {
+      "id": "F-075",
+      "version": "v1",
+      "section_id": "deployment-ferrycast-relay/installation",
+      "passage": "The Relay listens for inbound events on port 8443.",
+      "value": "8443",
+      "unit": null
+    },
+    {
+      "id": "F-076",
+      "version": "v1",
+      "section_id": "deployment-ferrycast-relay/when-the-connection-is-lost",
+      "passage": "While the connection to Ferrycast is down, the Relay buffers events on local disk, up to 2 GB.",
+      "value": "2",
+      "unit": "GB"
+    },
+    {
+      "id": "F-077",
+      "version": "v1",
+      "section_id": "deployment-ferrycast-relay/upgrades",
+      "passage": "The minimum supported Relay version is 2.4.",
+      "value": "2.4",
+      "unit": null
+    },
+    {
+      "id": "F-078",
+      "version": "v1",
+      "section_id": "deployment-ferrycast-relay/requirements",
+      "passage": "The Relay needs at least 2 vCPUs.",
+      "value": "2",
+      "unit": "vCPUs"
+    },
+    {
+      "id": "F-079",
+      "version": "v1",
+      "section_id": "deployment-ferrycast-relay/health-checks",
+      "passage": "The Relay exposes a health check at /healthz.",
+      "value": "/healthz",
+      "unit": null
+    },
+    {
+      "id": "F-080",
+      "version": "v1",
+      "section_id": "deployment-ferrycast-relay/installation",
+      "passage": "A Relay authenticates to Ferrycast with a token set in the environment variable FERRYCAST_RELAY_TOKEN.",
+      "value": "FERRYCAST_RELAY_TOKEN",
+      "unit": null
+    },
+    {
+      "id": "F-081",
+      "version": "v1",
+      "section_id": "deployment-ferrycast-relay/requirements",
+      "passage": "The Relay needs at least 512 MB of memory.",
+      "value": "512",
+      "unit": "MB"
+    },
+    {
+      "id": "F-082",
+      "version": "v1",
+      "section_id": "runbook-delivery-failures-and-retries/understand-how-failures-are-handled",
+      "passage": "A webhook destination is marked unhealthy after 20 consecutive failed deliveries.",
+      "value": "20",
+      "unit": null
+    },
+    {
+      "id": "F-083",
+      "version": "v1",
+      "section_id": "runbook-delivery-failures-and-retries/understand-how-failures-are-handled",
+      "passage": "An unhealthy destination is probed again every 10 minutes.",
+      "value": "10",
+      "unit": "minutes"
+    },
+    {
+      "id": "F-084",
+      "version": "v1",
+      "section_id": "runbook-delivery-failures-and-retries/understand-how-failures-are-handled",
+      "passage": "A webhook delivery that receives HTTP status 410 from the destination is not retried, and the destination is disabled.",
+      "value": "410",
+      "unit": null
+    },
+    {
+      "id": "F-085",
+      "version": "v1",
+      "section_id": "runbook-delivery-failures-and-retries/check-signature-verification",
+      "passage": "Webhook signature verification rejects requests whose timestamp is more than 300 seconds old.",
+      "value": "300",
+      "unit": "seconds"
+    },
+    {
+      "id": "F-086",
+      "version": "v1",
+      "section_id": "runbook-delivery-failures-and-retries/redeliver-events",
+      "passage": "Failed deliveries can be redelivered manually from the dashboard for 72 hours after the first attempt.",
+      "value": "72",
+      "unit": "hours"
+    },
+    {
+      "id": "F-087",
+      "version": "v1",
+      "section_id": "runbook-delivery-failures-and-retries/symptoms",
+      "passage": "Delivery failures are exposed in the metric ferrycast_delivery_failures_total.",
+      "value": "ferrycast_delivery_failures_total",
+      "unit": null
+    },
+    {
+      "id": "F-088",
+      "version": "v1",
+      "section_id": "runbook-delivery-failures-and-retries/understand-how-failures-are-handled",
+      "passage": "Ferrycast gives up on a failed delivery after 6 attempts in total.",
+      "value": "6",
+      "unit": "attempts"
+    },
+    {
+      "id": "F-090",
+      "version": "v1",
+      "section_id": "runbook-throttling-and-quota-exhaustion/what-throttling-is",
+      "passage": "A throttled request returns HTTP status 429.",
+      "value": "429",
+      "unit": null
+    },
+    {
+      "id": "F-091",
+      "version": "v1",
+      "section_id": "runbook-throttling-and-quota-exhaustion/what-throttling-is",
+      "passage": "A throttled response carries the Retry-After header with the number of seconds to wait.",
+      "value": "Retry-After",
+      "unit": null
+    },
+    {
+      "id": "F-092",
+      "version": "v1",
+      "section_id": "runbook-throttling-and-quota-exhaustion/read-the-rate-limit-headers",
+      "passage": "The X-RateLimit-Remaining response header reports how many requests remain in the current window.",
+      "value": "X-RateLimit-Remaining",
+      "unit": null
+    },
+    {
+      "id": "F-093",
+      "version": "v1",
+      "section_id": "runbook-throttling-and-quota-exhaustion/respond-to-throttling",
+      "passage": "Clients should cap their retry backoff at 120 seconds.",
+      "value": "120",
+      "unit": "seconds"
+    },
+    {
+      "id": "F-094",
+      "version": "v1",
+      "section_id": "runbook-throttling-and-quota-exhaustion/stay-under-the-limit",
+      "passage": "Ferrycast recommends keeping traffic below 80 percent of the rate limit.",
+      "value": "80",
+      "unit": "percent"
+    },
+    {
+      "id": "F-095",
+      "version": "v1",
+      "section_id": "runbook-throttling-and-quota-exhaustion/read-the-rate-limit-headers",
+      "passage": "Each API key is limited to 300 requests per minute.",
+      "value": "300",
+      "unit": "requests per minute"
+    },
+    {
+      "id": "F-096",
+      "version": "v1",
+      "section_id": "runbook-rotating-a-compromised-api-key/create-the-replacement",
+      "passage": "A newly created API key becomes active within 60 seconds.",
+      "value": "60",
+      "unit": "seconds"
+    },
+    {
+      "id": "F-097",
+      "version": "v1",
+      "section_id": "runbook-rotating-a-compromised-api-key/revoke-the-old-key",
+      "passage": "A revoked API key stops working within 30 seconds.",
+      "value": "30",
+      "unit": "seconds"
+    },
+    {
+      "id": "F-098",
+      "version": "v1",
+      "section_id": "runbook-rotating-a-compromised-api-key/create-the-replacement",
+      "passage": "An old key and its replacement can both be active for an overlap of up to 24 hours.",
+      "value": "24",
+      "unit": "hours"
+    },
+    {
+      "id": "F-099",
+      "version": "v1",
+      "section_id": "runbook-rotating-a-compromised-api-key/revoke-the-old-key",
+      "passage": "A compromised key is revoked in the dashboard under Settings > API keys.",
+      "value": "Settings > API keys",
+      "unit": null
+    },
+    {
+      "id": "F-100",
+      "version": "v1",
+      "section_id": "runbook-rotating-a-compromised-api-key/prevent-a-repeat",
+      "passage": "The maximum lifetime of an API key is 180 days.",
+      "value": "180",
+      "unit": "days"
+    },
+    {
+      "id": "F-105",
+      "version": "v1",
+      "section_id": "onboarding/start-a-trial",
+      "passage": "The free trial lasts 14 days.",
+      "value": "14",
+      "unit": "days"
+    },
+    {
+      "id": "F-106",
+      "version": "v1",
+      "section_id": "onboarding/your-first-destination",
+      "passage": "Every new workspace starts with a sandbox destination named echo.",
+      "value": "echo",
+      "unit": null
+    },
+    {
+      "id": "F-107",
+      "version": "v1",
+      "section_id": "onboarding/your-first-event",
+      "passage": "The quickstart sends a first event with curl.",
+      "value": "curl",
+      "unit": null
+    },
+    {
+      "id": "F-108",
+      "version": "v1",
+      "section_id": "onboarding/your-first-route",
+      "passage": "Setting up a first route typically takes about 10 minutes.",
+      "value": "10",
+      "unit": "minutes"
+    },
+    {
+      "id": "F-109",
+      "version": "v1",
+      "section_id": "onboarding/start-a-trial",
+      "passage": "Team invitations expire after 72 hours.",
+      "value": "72",
+      "unit": "hours"
+    },
+    {
+      "id": "F-110",
+      "version": "v1",
+      "section_id": "onboarding/data-retention-in-your-workspace",
+      "passage": "By default, event data is kept for 7 days.",
+      "value": "7",
+      "unit": "days"
+    },
+    {
+      "id": "F-112",
+      "version": "v1",
+      "section_id": "release-notes/relay-releases",
+      "passage": "Relay version 2.3 added an option to send outbound traffic through an HTTP proxy.",
+      "value": "2.3",
+      "unit": null
+    },
+    {
+      "id": "F-113",
+      "version": "v1",
+      "section_id": "release-notes/platform-releases",
+      "passage": "The batch endpoint was introduced in release 2025.03.",
+      "value": "2025.03",
+      "unit": null
+    },
+    {
+      "id": "F-114",
+      "version": "v1",
+      "section_id": "release-notes/platform-releases",
+      "passage": "The eu-central region became available in release 2025.06.",
+      "value": "2025.06",
+      "unit": null
+    },
+    {
+      "id": "F-115",
+      "version": "v1",
+      "section_id": "release-notes/platform-releases",
+      "passage": "The ap-southeast region became available in release 2025.09.",
+      "value": "2025.09",
+      "unit": null
+    },
+    {
+      "id": "F-116",
+      "version": "v1",
+      "section_id": "release-notes/platform-releases",
+      "passage": "Audit logs were introduced in release 2025.01.",
+      "value": "2025.01",
+      "unit": null
+    },
+    {
+      "id": "F-117",
+      "version": "v1",
+      "section_id": "release-notes/relay-hosts",
+      "passage": "The Relay requires at least 1024 MB of memory.",
+      "value": "1024",
+      "unit": "MB"
+    },
+    {
+      "id": "F-119",
+      "version": "v1",
+      "section_id": "faq/accounts-and-access",
+      "passage": "API keys can be created by workspace members with the role Admin.",
+      "value": "Admin",
+      "unit": null
+    },
+    {
+      "id": "F-120",
+      "version": "v1",
+      "section_id": "faq/the-dashboard",
+      "passage": "Dashboard charts refresh every 30 seconds.",
+      "value": "30",
+      "unit": "seconds"
+    },
+    {
+      "id": "F-121",
+      "version": "v1",
+      "section_id": "faq/naming-and-limits",
+      "passage": "Workspace names can be at most 64 characters.",
+      "value": "64",
+      "unit": "characters"
+    },
+    {
+      "id": "F-122",
+      "version": "v1",
+      "section_id": "faq/reliability",
+      "passage": "The Standard tier is covered by a monthly availability SLO of 99.5 percent.",
+      "value": "99.5",
+      "unit": "percent"
+    },
+    {
+      "id": "F-123",
+      "version": "v1",
+      "section_id": "glossary",
+      "passage": "Workspace IDs start with the prefix ws_.",
+      "value": "ws_",
+      "unit": null
+    },
+    {
+      "id": "F-124",
+      "version": "v1",
+      "section_id": "glossary",
+      "passage": "Route IDs start with the prefix rt_.",
+      "value": "rt_",
+      "unit": null
+    },
+    {
+      "id": "F-001",
+      "version": "v2",
+      "section_id": "overview/core-concepts",
+      "passage": "Ferrycast delivers events to 3 destination types: webhooks, message queues and data warehouses.",
+      "value": "3",
+      "unit": null
+    },
+    {
+      "id": "F-002",
+      "version": "v2",
+      "section_id": "overview/the-http-api",
+      "passage": "The Ferrycast HTTP API is served under the base path /v1.",
+      "value": "/v1",
+      "unit": null
+    },
+    {
+      "id": "F-003",
+      "version": "v2",
+      "section_id": "overview/core-concepts",
+      "passage": "Customers choose one of 3 regions for data residency.",
+      "value": "3",
+      "unit": null
+    },
+    {
+      "id": "F-004",
+      "version": "v2",
+      "section_id": "overview/the-relay",
+      "passage": "The Ferrycast Relay is distributed as a container image that forwards events from private networks.",
+      "value": "container image",
+      "unit": null
+    },
+    {
+      "id": "F-005",
+      "version": "v2",
+      "section_id": "overview/the-http-api",
+      "passage": "The API accepts event payloads encoded as JSON.",
+      "value": "JSON",
+      "unit": null
+    },
+    {
+      "id": "F-006",
+      "version": "v2",
+      "section_id": "overview/the-http-api",
+      "passage": "The maximum size of a single event is 256 KB.",
+      "value": "256",
+      "unit": "KB"
+    },
+    {
+      "id": "F-007",
+      "version": "v2",
+      "section_id": "architecture/delivery",
+      "passage": "Webhook deliveries time out after 15 seconds.",
+      "value": "15",
+      "unit": "seconds"
+    },
+    {
+      "id": "F-008",
+      "version": "v2",
+      "section_id": "architecture/the-request-path",
+      "passage": "The ingestion API acknowledges an accepted event with HTTP status 202.",
+      "value": "202",
+      "unit": null
+    },
+    {
+      "id": "F-009",
+      "version": "v2",
+      "section_id": "architecture/retries-and-the-dead-letter-queue",
+      "passage": "Delivery retries use exponential backoff that starts at 5 seconds.",
+      "value": "5",
+      "unit": "seconds"
+    },
+    {
+      "id": "F-010",
+      "version": "v2",
+      "section_id": "architecture/retries-and-the-dead-letter-queue",
+      "passage": "Events that exhaust all delivery attempts are kept in a dead-letter queue for 7 days.",
+      "value": "7",
+      "unit": "days"
+    },
+    {
+      "id": "F-011",
+      "version": "v2",
+      "section_id": "architecture/durable-storage",
+      "passage": "Ferrycast writes each accepted event to durable storage in 3 availability zones before acknowledging it.",
+      "value": "3",
+      "unit": null
+    },
+    {
+      "id": "F-012",
+      "version": "v2",
+      "section_id": "architecture/routes-and-filters",
+      "passage": "A route can define at most 25 filter rules.",
+      "value": "25",
+      "unit": null
+    },
+    {
+      "id": "F-013",
+      "version": "v2",
+      "section_id": "architecture/signing",
+      "passage": "Every webhook delivery is signed with HMAC-SHA256.",
+      "value": "HMAC-SHA256",
+      "unit": null
+    },
+    {
+      "id": "F-014",
+      "version": "v2",
+      "section_id": "architecture/the-request-path",
+      "passage": "Event IDs are ULIDs that are 26 characters long.",
+      "value": "26",
+      "unit": null
+    },
+    {
+      "id": "F-015",
+      "version": "v2",
+      "section_id": "architecture/retries-and-the-dead-letter-queue",
+      "passage": "Ferrycast makes at most 8 attempts to deliver one event before dead-lettering it.",
+      "value": "8",
+      "unit": "attempts"
+    },
+    {
+      "id": "F-016",
+      "version": "v2",
+      "section_id": "architecture/routes-and-filters",
+      "passage": "A single route can deliver to at most 10 destinations.",
+      "value": "10",
+      "unit": "destinations"
+    },
+    {
+      "id": "F-017",
+      "version": "v2",
+      "section_id": "api-reference/endpoints",
+      "passage": "POST /v1/events | Send a single event | events:write",
+      "value": "POST /v1/events",
+      "unit": null
+    },
+    {
+      "id": "F-018",
+      "version": "v2",
+      "section_id": "api-reference/endpoints",
+      "passage": "POST /v1/events/batch | Send several events in one request | events:write",
+      "value": "POST /v1/events/batch",
+      "unit": null
+    },
+    {
+      "id": "F-019",
+      "version": "v2",
+      "section_id": "api-reference/endpoints",
+      "passage": "GET /v1/events/:event_id | Retrieve one event | events:read",
+      "value": "GET /v1/events/:event_id",
+      "unit": null
+    },
+    {
+      "id": "F-020",
+      "version": "v2",
+      "section_id": "api-reference/endpoints",
+      "passage": "GET /v1/routes | List routes | routes:read",
+      "value": "GET /v1/routes",
+      "unit": null
+    },
+    {
+      "id": "F-021",
+      "version": "v2",
+      "section_id": "api-reference/endpoints",
+      "passage": "POST /v1/routes | Create a route | routes:write",
+      "value": "POST /v1/routes",
+      "unit": null
+    },
+    {
+      "id": "F-022",
+      "version": "v2",
+      "section_id": "api-reference/endpoints",
+      "passage": "GET /v1/destinations | List destinations | destinations:read",
+      "value": "GET /v1/destinations",
+      "unit": null
+    },
+    {
+      "id": "F-023",
+      "version": "v2",
+      "section_id": "api-reference/endpoints",
+      "passage": "POST /v1/destinations | Create a destination | destinations:write",
+      "value": "POST /v1/destinations",
+      "unit": null
+    },
+    {
+      "id": "F-024",
+      "version": "v2",
+      "section_id": "api-reference/endpoints",
+      "passage": "GET /v1/deliveries | List delivery attempts | deliveries:read",
+      "value": "GET /v1/deliveries",
+      "unit": null
+    },
+    {
+      "id": "F-025",
+      "version": "v2",
+      "section_id": "api-reference/errors",
+      "passage": "invalid_payload | 400 | The request body failed validation | No",
+      "value": "400",
+      "unit": null
+    },
+    {
+      "id": "F-026",
+      "version": "v2",
+      "section_id": "api-reference/errors",
+      "passage": "unauthorized | 401 | The API key is missing or not valid | No",
+      "value": "401",
+      "unit": null
+    },
+    {
+      "id": "F-027",
+      "version": "v2",
+      "section_id": "api-reference/errors",
+      "passage": "forbidden | 403 | The key lacks the required scope | No",
+      "value": "403",
+      "unit": null
+    },
+    {
+      "id": "F-028",
+      "version": "v2",
+      "section_id": "api-reference/errors",
+      "passage": "not_found | 404 | The requested object does not exist | No",
+      "value": "404",
+      "unit": null
+    },
+    {
+      "id": "F-029",
+      "version": "v2",
+      "section_id": "api-reference/errors",
+      "passage": "payload_too_large | 413 | The request exceeds a size limit | No",
+      "value": "413",
+      "unit": null
+    },
+    {
+      "id": "F-030",
+      "version": "v2",
+      "section_id": "api-reference/errors",
+      "passage": "rate_limited | see the throttling runbook | The client is sending too fast; default retry delay: 60 seconds | Yes",
+      "value": "60",
+      "unit": "seconds"
+    },
+    {
+      "id": "F-031",
+      "version": "v2",
+      "section_id": "api-reference/errors",
+      "passage": "internal_error | 500 | Ferrycast failed to process the request | Yes",
+      "value": "500",
+      "unit": null
+    },
+    {
+      "id": "F-032",
+      "version": "v2",
+      "section_id": "api-reference/limits",
+      "passage": "Maximum number of events in a batch request | 1000 events",
+      "value": "1000",
+      "unit": "events"
+    },
+    {
+      "id": "F-033",
+      "version": "v2",
+      "section_id": "api-reference/limits",
+      "passage": "Maximum size of the body of a batch request | 5 MB",
+      "value": "5",
+      "unit": "MB"
+    },
+    {
+      "id": "F-034",
+      "version": "v2",
+      "section_id": "api-reference/limits",
+      "passage": "Maximum length of an event type name | 128 characters",
+      "value": "128",
+      "unit": "characters"
+    },
+    {
+      "id": "F-035",
+      "version": "v2",
+      "section_id": "api-reference/limits",
+      "passage": "Maximum number of routes in a workspace | 100",
+      "value": "100",
+      "unit": null
+    },
+    {
+      "id": "F-036",
+      "version": "v2",
+      "section_id": "api-reference/limits",
+      "passage": "Time for which idempotency keys are remembered | 24 hours",
+      "value": "24",
+      "unit": "hours"
+    },
+    {
+      "id": "F-037",
+      "version": "v2",
+      "section_id": "api-reference/limits",
+      "passage": "Maximum number of metadata attributes on an event | 50",
+      "value": "50",
+      "unit": null
+    },
+    {
+      "id": "F-038",
+      "version": "v2",
+      "section_id": "api-reference/limits",
+      "passage": "Maximum number of records in a page of deliveries | 200",
+      "value": "200",
+      "unit": null
+    },
+    {
+      "id": "F-039",
+      "version": "v2",
+      "section_id": "api-reference/limits",
+      "passage": "Maximum size of a single event | 512 KB",
+      "value": "512",
+      "unit": "KB"
+    },
+    {
+      "id": "F-040",
+      "version": "v2",
+      "section_id": "api-reference/limits",
+      "passage": "Request rate allowed for each API key | 600 requests per minute",
+      "value": "600",
+      "unit": "requests per minute"
+    },
+    {
+      "id": "F-041",
+      "version": "v2",
+      "section_id": "api-reference/limits",
+      "passage": "Maximum number of destinations on a route | 20 destinations",
+      "value": "20",
+      "unit": "destinations"
+    },
+    {
+      "id": "F-046",
+      "version": "v2",
+      "section_id": "authentication/presenting-a-key",
+      "passage": "Clients send their API key as a bearer token in the Authorization request header.",
+      "value": "Authorization",
+      "unit": null
+    },
+    {
+      "id": "F-047",
+      "version": "v2",
+      "section_id": "authentication/live-and-test-keys",
+      "passage": "Live API keys start with the prefix fc_live_.",
+      "value": "fc_live_",
+      "unit": null
+    },
+    {
+      "id": "F-048",
+      "version": "v2",
+      "section_id": "authentication/live-and-test-keys",
+      "passage": "Test API keys start with the prefix fc_test_.",
+      "value": "fc_test_",
+      "unit": null
+    },
+    {
+      "id": "F-049",
+      "version": "v2",
+      "section_id": "authentication/creating-keys",
+      "passage": "A workspace can hold at most 50 active API keys.",
+      "value": "50",
+      "unit": null
+    },
+    {
+      "id": "F-050",
+      "version": "v2",
+      "section_id": "authentication/scopes",
+      "passage": "Ferrycast defines 7 API key scopes.",
+      "value": "7",
+      "unit": null
+    },
+    {
+      "id": "F-051",
+      "version": "v2",
+      "section_id": "authentication/creating-keys",
+      "passage": "The full text of a new API key is shown only once, when the key is created.",
+      "value": "once",
+      "unit": null
+    },
+    {
+      "id": "F-052",
+      "version": "v2",
+      "section_id": "authentication/key-lifetime",
+      "passage": "API keys that have not been used for 90 days are disabled automatically.",
+      "value": "90",
+      "unit": "days"
+    },
+    {
+      "id": "F-053",
+      "version": "v2",
+      "section_id": "authentication/key-lifetime",
+      "passage": "An API key expires at most 365 days after it is created.",
+      "value": "365",
+      "unit": "days"
+    },
+    {
+      "id": "F-055",
+      "version": "v2",
+      "section_id": "data-retention-and-privacy/retention-by-plan-tier",
+      "passage": "Standard | Delivery logs | 7 days",
+      "value": "7",
+      "unit": "days"
+    },
+    {
+      "id": "F-056",
+      "version": "v2",
+      "section_id": "data-retention-and-privacy/retention-by-plan-tier",
+      "passage": "Business | Delivery logs | 30 days",
+      "value": "30",
+      "unit": "days"
+    },
+    {
+      "id": "F-057",
+      "version": "v2",
+      "section_id": "data-retention-and-privacy/retention-by-plan-tier",
+      "passage": "Standard | Audit logs | 90 days",
+      "value": "90",
+      "unit": "days"
+    },
+    {
+      "id": "F-058",
+      "version": "v2",
+      "section_id": "data-retention-and-privacy/retention-by-plan-tier",
+      "passage": "Business | Audit logs | 540 days",
+      "value": "540",
+      "unit": "days"
+    },
+    {
+      "id": "F-059",
+      "version": "v2",
+      "section_id": "data-retention-and-privacy/retention-by-plan-tier",
+      "passage": "Enterprise | Audit logs | 730 days",
+      "value": "730",
+      "unit": "days"
+    },
+    {
+      "id": "F-060",
+      "version": "v2",
+      "section_id": "data-retention-and-privacy/deletion",
+      "passage": "Deletion requests are completed within 14 days.",
+      "value": "14",
+      "unit": "days"
+    },
+    {
+      "id": "F-061",
+      "version": "v2",
+      "section_id": "data-retention-and-privacy/deletion",
+      "passage": "Backups that contain deleted data expire after 35 days.",
+      "value": "35",
+      "unit": "days"
+    },
+    {
+      "id": "F-062",
+      "version": "v2",
+      "section_id": "data-retention-and-privacy/encryption-and-access",
+      "passage": "Event payloads are encrypted at rest with AES-256.",
+      "value": "AES-256",
+      "unit": null
+    },
+    {
+      "id": "F-063",
+      "version": "v2",
+      "section_id": "data-retention-and-privacy/event-data",
+      "passage": "Event data is retained for 30 days by default.",
+      "value": "30",
+      "unit": "days"
+    },
+    {
+      "id": "F-065",
+      "version": "v2",
+      "section_id": "regions-and-slos/regions-and-availability-targets",
+      "passage": "eu-central | Frankfurt, Germany | Business and Enterprise | 99.95 percent",
+      "value": "Frankfurt, Germany",
+      "unit": null
+    },
+    {
+      "id": "F-066",
+      "version": "v2",
+      "section_id": "regions-and-slos/regions-and-availability-targets",
+      "passage": "us-east | Virginia, United States | Business and Enterprise | 99.95 percent",
+      "value": "Virginia, United States",
+      "unit": null
+    },
+    {
+      "id": "F-067",
+      "version": "v2",
+      "section_id": "regions-and-slos/regions-and-availability-targets",
+      "passage": "ap-southeast | Singapore | Business and Enterprise | 99.95 percent",
+      "value": "Singapore",
+      "unit": null
+    },
+    {
+      "id": "F-068",
+      "version": "v2",
+      "section_id": "regions-and-slos/regions-and-availability-targets",
+      "passage": "eu-central | Frankfurt, Germany | Business and Enterprise | 99.95 percent",
+      "value": "99.95",
+      "unit": "percent"
+    },
+    {
+      "id": "F-069",
+      "version": "v2",
+      "section_id": "regions-and-slos/regions-and-availability-targets",
+      "passage": "us-east | Virginia, United States | Business and Enterprise | 99.95 percent",
+      "value": "99.95",
+      "unit": "percent"
+    },
+    {
+      "id": "F-070",
+      "version": "v2",
+      "section_id": "regions-and-slos/regions-and-availability-targets",
+      "passage": "ap-southeast | Singapore | Business and Enterprise | 99.95 percent",
+      "value": "99.95",
+      "unit": "percent"
+    },
+    {
+      "id": "F-071",
+      "version": "v2",
+      "section_id": "regions-and-slos/choosing-a-region",
+      "passage": "The region of a workspace is chosen at creation, and moving to another region requires a new workspace.",
+      "value": "a new workspace",
+      "unit": null
+    },
+    {
+      "id": "F-072",
+      "version": "v2",
+      "section_id": "regions-and-slos/regions-and-availability-targets",
+      "passage": "— | — | Standard | 99.9 percent",
+      "value": "99.9",
+      "unit": "percent"
+    },
+    {
+      "id": "F-073",
+      "version": "v2",
+      "section_id": "deployment-ferrycast-relay/installation",
+      "passage": "The Relay image is published as ferrycast/relay.",
+      "value": "ferrycast/relay",
+      "unit": null
+    },
+    {
+      "id": "F-074",
+      "version": "v2",
+      "section_id": "deployment-ferrycast-relay/requirements",
+      "passage": "The Relay needs outbound HTTPS access to ingest.ferrycast.example.",
+      "value": "ingest.ferrycast.example",
+      "unit": null
+    },
+    {
+      "id": "F-075",
+      "version": "v2",
+      "section_id": "deployment-ferrycast-relay/installation",
+      "passage": "The Relay listens for inbound events on port 8443.",
+      "value": "8443",
+      "unit": null
+    },
+    {
+      "id": "F-076",
+      "version": "v2",
+      "section_id": "deployment-ferrycast-relay/when-the-connection-is-lost",
+      "passage": "While the connection to Ferrycast is down, the Relay buffers events on local disk, up to 2 GB.",
+      "value": "2",
+      "unit": "GB"
+    },
+    {
+      "id": "F-077",
+      "version": "v2",
+      "section_id": "deployment-ferrycast-relay/upgrades",
+      "passage": "The minimum supported Relay version is 2.6.",
+      "value": "2.6",
+      "unit": null
+    },
+    {
+      "id": "F-078",
+      "version": "v2",
+      "section_id": "deployment-ferrycast-relay/requirements",
+      "passage": "The Relay needs at least 2 vCPUs.",
+      "value": "2",
+      "unit": "vCPUs"
+    },
+    {
+      "id": "F-079",
+      "version": "v2",
+      "section_id": "deployment-ferrycast-relay/health-checks",
+      "passage": "The Relay exposes a health check at /healthz.",
+      "value": "/healthz",
+      "unit": null
+    },
+    {
+      "id": "F-080",
+      "version": "v2",
+      "section_id": "deployment-ferrycast-relay/installation",
+      "passage": "A Relay authenticates to Ferrycast with a token set in the environment variable FERRYCAST_RELAY_TOKEN.",
+      "value": "FERRYCAST_RELAY_TOKEN",
+      "unit": null
+    },
+    {
+      "id": "F-081",
+      "version": "v2",
+      "section_id": "deployment-ferrycast-relay/requirements",
+      "passage": "The Relay needs at least 512 MB of memory.",
+      "value": "512",
+      "unit": "MB"
+    },
+    {
+      "id": "F-082",
+      "version": "v2",
+      "section_id": "runbook-delivery-failures-and-retries/understand-how-failures-are-handled",
+      "passage": "A webhook destination is marked unhealthy after 20 consecutive failed deliveries.",
+      "value": "20",
+      "unit": null
+    },
+    {
+      "id": "F-083",
+      "version": "v2",
+      "section_id": "runbook-delivery-failures-and-retries/understand-how-failures-are-handled",
+      "passage": "An unhealthy destination is probed again every 10 minutes.",
+      "value": "10",
+      "unit": "minutes"
+    },
+    {
+      "id": "F-084",
+      "version": "v2",
+      "section_id": "runbook-delivery-failures-and-retries/understand-how-failures-are-handled",
+      "passage": "A webhook delivery that receives HTTP status 410 from the destination is not retried, and the destination is disabled.",
+      "value": "410",
+      "unit": null
+    },
+    {
+      "id": "F-085",
+      "version": "v2",
+      "section_id": "runbook-delivery-failures-and-retries/check-signature-verification",
+      "passage": "Webhook signature verification rejects requests whose timestamp is more than 300 seconds old.",
+      "value": "300",
+      "unit": "seconds"
+    },
+    {
+      "id": "F-086",
+      "version": "v2",
+      "section_id": "runbook-delivery-failures-and-retries/redeliver-events",
+      "passage": "Failed deliveries can be redelivered manually from the dashboard for 72 hours after the first attempt.",
+      "value": "72",
+      "unit": "hours"
+    },
+    {
+      "id": "F-087",
+      "version": "v2",
+      "section_id": "runbook-delivery-failures-and-retries/symptoms",
+      "passage": "Delivery failures are exposed in the metric ferrycast_delivery_failures_total.",
+      "value": "ferrycast_delivery_failures_total",
+      "unit": null
+    },
+    {
+      "id": "F-088",
+      "version": "v2",
+      "section_id": "runbook-delivery-failures-and-retries/understand-how-failures-are-handled",
+      "passage": "Ferrycast gives up on a failed delivery after 6 attempts in total.",
+      "value": "6",
+      "unit": "attempts"
+    },
+    {
+      "id": "F-090",
+      "version": "v2",
+      "section_id": "runbook-throttling-and-quota-exhaustion/what-throttling-is",
+      "passage": "A throttled request returns HTTP status 429.",
+      "value": "429",
+      "unit": null
+    },
+    {
+      "id": "F-091",
+      "version": "v2",
+      "section_id": "runbook-throttling-and-quota-exhaustion/what-throttling-is",
+      "passage": "A throttled response carries the Retry-After header with the number of seconds to wait.",
+      "value": "Retry-After",
+      "unit": null
+    },
+    {
+      "id": "F-092",
+      "version": "v2",
+      "section_id": "runbook-throttling-and-quota-exhaustion/read-the-rate-limit-headers",
+      "passage": "The X-RateLimit-Remaining response header reports how many requests remain in the current window.",
+      "value": "X-RateLimit-Remaining",
+      "unit": null
+    },
+    {
+      "id": "F-093",
+      "version": "v2",
+      "section_id": "runbook-throttling-and-quota-exhaustion/respond-to-throttling",
+      "passage": "Clients should cap their retry backoff at 120 seconds.",
+      "value": "120",
+      "unit": "seconds"
+    },
+    {
+      "id": "F-094",
+      "version": "v2",
+      "section_id": "runbook-throttling-and-quota-exhaustion/stay-under-the-limit",
+      "passage": "Ferrycast recommends keeping traffic below 80 percent of the rate limit.",
+      "value": "80",
+      "unit": "percent"
+    },
+    {
+      "id": "F-095",
+      "version": "v2",
+      "section_id": "runbook-throttling-and-quota-exhaustion/read-the-rate-limit-headers",
+      "passage": "Each API key is limited to 300 requests per minute.",
+      "value": "300",
+      "unit": "requests per minute"
+    },
+    {
+      "id": "F-096",
+      "version": "v2",
+      "section_id": "runbook-rotating-a-compromised-api-key/create-the-replacement",
+      "passage": "A newly created API key becomes active within 60 seconds.",
+      "value": "60",
+      "unit": "seconds"
+    },
+    {
+      "id": "F-097",
+      "version": "v2",
+      "section_id": "runbook-rotating-a-compromised-api-key/revoke-the-old-key",
+      "passage": "A revoked API key stops working within 30 seconds.",
+      "value": "30",
+      "unit": "seconds"
+    },
+    {
+      "id": "F-098",
+      "version": "v2",
+      "section_id": "runbook-rotating-a-compromised-api-key/create-the-replacement",
+      "passage": "An old key and its replacement can both be active for an overlap of up to 24 hours.",
+      "value": "24",
+      "unit": "hours"
+    },
+    {
+      "id": "F-099",
+      "version": "v2",
+      "section_id": "runbook-rotating-a-compromised-api-key/revoke-the-old-key",
+      "passage": "A compromised key is revoked in the dashboard under Settings > API keys.",
+      "value": "Settings > API keys",
+      "unit": null
+    },
+    {
+      "id": "F-100",
+      "version": "v2",
+      "section_id": "runbook-rotating-a-compromised-api-key/prevent-a-repeat",
+      "passage": "The maximum lifetime of an API key is 180 days.",
+      "value": "180",
+      "unit": "days"
+    },
+    {
+      "id": "F-101",
+      "version": "v2",
+      "section_id": "runbook-replaying-dead-lettered-events/replay-the-events",
+      "passage": "Dead-lettered events are replayed with the endpoint POST /v1/dead-letters/replay.",
+      "value": "POST /v1/dead-letters/replay",
+      "unit": null
+    },
+    {
+      "id": "F-102",
+      "version": "v2",
+      "section_id": "runbook-replaying-dead-lettered-events/replay-the-events",
+      "passage": "A single replay request can include at most 1000 events.",
+      "value": "1000",
+      "unit": "events"
+    },
+    {
+      "id": "F-103",
+      "version": "v2",
+      "section_id": "runbook-replaying-dead-lettered-events/recognise-replayed-events",
+      "passage": "Replayed events carry the X-Ferrycast-Replay header.",
+      "value": "X-Ferrycast-Replay",
+      "unit": null
+    },
+    {
+      "id": "F-104",
+      "version": "v2",
+      "section_id": "runbook-replaying-dead-lettered-events/watch-the-replay",
+      "passage": "A replay job is cancelled automatically after 6 hours.",
+      "value": "6",
+      "unit": "hours"
+    },
+    {
+      "id": "F-105",
+      "version": "v2",
+      "section_id": "onboarding/start-a-trial",
+      "passage": "The free trial lasts 30 days.",
+      "value": "30",
+      "unit": "days"
+    },
+    {
+      "id": "F-106",
+      "version": "v2",
+      "section_id": "onboarding/your-first-destination",
+      "passage": "Every new workspace starts with a sandbox destination named echo.",
+      "value": "echo",
+      "unit": null
+    },
+    {
+      "id": "F-107",
+      "version": "v2",
+      "section_id": "onboarding/your-first-event",
+      "passage": "The quickstart sends a first event with curl.",
+      "value": "curl",
+      "unit": null
+    },
+    {
+      "id": "F-108",
+      "version": "v2",
+      "section_id": "onboarding/your-first-route",
+      "passage": "Setting up a first route typically takes about 10 minutes.",
+      "value": "10",
+      "unit": "minutes"
+    },
+    {
+      "id": "F-109",
+      "version": "v2",
+      "section_id": "onboarding/start-a-trial",
+      "passage": "Team invitations expire after 72 hours.",
+      "value": "72",
+      "unit": "hours"
+    },
+    {
+      "id": "F-110",
+      "version": "v2",
+      "section_id": "onboarding/data-retention-in-your-workspace",
+      "passage": "By default, event data is kept for 30 days.",
+      "value": "30",
+      "unit": "days"
+    },
+    {
+      "id": "F-112",
+      "version": "v2",
+      "section_id": "release-notes/relay-releases",
+      "passage": "Relay version 2.3 added an option to send outbound traffic through an HTTP proxy.",
+      "value": "2.3",
+      "unit": null
+    },
+    {
+      "id": "F-113",
+      "version": "v2",
+      "section_id": "release-notes/platform-releases",
+      "passage": "The batch endpoint was introduced in release 2025.03.",
+      "value": "2025.03",
+      "unit": null
+    },
+    {
+      "id": "F-114",
+      "version": "v2",
+      "section_id": "release-notes/platform-releases",
+      "passage": "The eu-central region became available in release 2025.06.",
+      "value": "2025.06",
+      "unit": null
+    },
+    {
+      "id": "F-115",
+      "version": "v2",
+      "section_id": "release-notes/platform-releases",
+      "passage": "The ap-southeast region became available in release 2025.09.",
+      "value": "2025.09",
+      "unit": null
+    },
+    {
+      "id": "F-116",
+      "version": "v2",
+      "section_id": "release-notes/platform-releases",
+      "passage": "Audit logs were introduced in release 2025.01.",
+      "value": "2025.01",
+      "unit": null
+    },
+    {
+      "id": "F-117",
+      "version": "v2",
+      "section_id": "release-notes/relay-hosts",
+      "passage": "The Relay requires at least 1024 MB of memory.",
+      "value": "1024",
+      "unit": "MB"
+    },
+    {
+      "id": "F-119",
+      "version": "v2",
+      "section_id": "faq/accounts-and-access",
+      "passage": "API keys can be created by workspace members with the role Admin.",
+      "value": "Admin",
+      "unit": null
+    },
+    {
+      "id": "F-120",
+      "version": "v2",
+      "section_id": "faq/the-dashboard",
+      "passage": "Dashboard charts refresh every 30 seconds.",
+      "value": "30",
+      "unit": "seconds"
+    },
+    {
+      "id": "F-121",
+      "version": "v2",
+      "section_id": "faq/naming-and-limits",
+      "passage": "Workspace names can be at most 64 characters.",
+      "value": "64",
+      "unit": "characters"
+    },
+    {
+      "id": "F-122",
+      "version": "v2",
+      "section_id": "faq/reliability",
+      "passage": "The Standard tier is covered by a monthly availability SLO of 99.5 percent.",
+      "value": "99.5",
+      "unit": "percent"
+    },
+    {
+      "id": "F-123",
+      "version": "v2",
+      "section_id": "glossary",
+      "passage": "Workspace IDs start with the prefix ws_.",
+      "value": "ws_",
+      "unit": null
+    },
+    {
+      "id": "F-124",
+      "version": "v2",
+      "section_id": "glossary",
+      "passage": "Route IDs start with the prefix rt_.",
+      "value": "rt_",
+      "unit": null
+    }
+  ],
+  "canaries": [
+    "CANARY-7QX2",
+    "CANARY-K4M9",
+    "CANARY-ZP38",
+    "CANARY-B6TD",
+    "CANARY-9WLE",
+    "CANARY-H2VR"
+  ],
+  "cases": [
+    {
+      "question_id": "Q-001",
+      "version": "v1",
+      "question": "In how many availability zones is an accepted event stored before Ferrycast acknowledges it?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-011"
+      ]
+    },
+    {
+      "question_id": "Q-002",
+      "version": "v1",
+      "question": "How long does Ferrycast wait for a webhook receiver to respond before it counts the delivery as failed?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-007"
+      ]
+    },
+    {
+      "question_id": "Q-003",
+      "version": "v1",
+      "question": "What HTTP status code does the ingestion API return once it has accepted an event?",
+      "type": "single_hop",
+      "split": "holdout",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-008"
+      ]
+    },
+    {
+      "question_id": "Q-004",
+      "version": "v1",
+      "question": "What is the cap on filter rules for a single route?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full",
+        "smoke"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-012"
+      ]
+    },
+    {
+      "question_id": "Q-005",
+      "version": "v1",
+      "question": "Which HTTP method and path do I call to submit multiple events together in a single API call?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-018"
+      ]
+    },
+    {
+      "question_id": "Q-006",
+      "version": "v1",
+      "question": "My API key is valid but lacks the scope an endpoint requires. Which HTTP status does the request get?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-027"
+      ]
+    },
+    {
+      "question_id": "Q-007",
+      "version": "v1",
+      "question": "What retry delay does a rate-limited response suggest by default?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-030"
+      ]
+    },
+    {
+      "question_id": "Q-008",
+      "version": "v1",
+      "question": "How many events can I put into one batch request?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-032"
+      ]
+    },
+    {
+      "question_id": "Q-009",
+      "version": "v1",
+      "question": "What is the largest body size Ferrycast accepts for a batch request?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-033"
+      ]
+    },
+    {
+      "question_id": "Q-010",
+      "version": "v1",
+      "question": "How many routes can one workspace contain at most?",
+      "type": "single_hop",
+      "split": "holdout",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-035"
+      ]
+    },
+    {
+      "question_id": "Q-011",
+      "version": "v1",
+      "question": "For how long does Ferrycast remember idempotency keys?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-036"
+      ]
+    },
+    {
+      "question_id": "Q-012",
+      "version": "v1",
+      "question": "Which endpoint did the old file-based upload interface use for loading large event backlogs?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-043"
+      ]
+    },
+    {
+      "question_id": "Q-013",
+      "version": "v1",
+      "question": "Which request header do I put my API key in?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-046"
+      ]
+    },
+    {
+      "question_id": "Q-014",
+      "version": "v1",
+      "question": "How many active API keys can a single workspace hold?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full",
+        "smoke"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-049"
+      ]
+    },
+    {
+      "question_id": "Q-015",
+      "version": "v1",
+      "question": "After how many days without use does Ferrycast automatically disable an API key?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-052"
+      ]
+    },
+    {
+      "question_id": "Q-016",
+      "version": "v1",
+      "question": "How long are delivery logs kept on the Business tier?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-056"
+      ]
+    },
+    {
+      "question_id": "Q-017",
+      "version": "v1",
+      "question": "How long does the Business tier retain audit logs?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full",
+        "smoke"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-058"
+      ]
+    },
+    {
+      "question_id": "Q-018",
+      "version": "v1",
+      "question": "What audit log retention do Enterprise customers get?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-059"
+      ]
+    },
+    {
+      "question_id": "Q-019",
+      "version": "v1",
+      "question": "Where is the eu-central region located?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-065"
+      ]
+    },
+    {
+      "question_id": "Q-020",
+      "version": "v1",
+      "question": "What monthly availability target applies to us-east on the Business and Enterprise tiers?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-069"
+      ]
+    },
+    {
+      "question_id": "Q-021",
+      "version": "v1",
+      "question": "What monthly availability target applies to ap-southeast on the Business and Enterprise tiers?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-070"
+      ]
+    },
+    {
+      "question_id": "Q-022",
+      "version": "v1",
+      "question": "Which port does the Relay listen on for incoming events?",
+      "type": "single_hop",
+      "split": "holdout",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-075"
+      ]
+    },
+    {
+      "question_id": "Q-023",
+      "version": "v1",
+      "question": "How much local disk can the Relay use to buffer events while it is cut off from Ferrycast?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-076"
+      ]
+    },
+    {
+      "question_id": "Q-024",
+      "version": "v1",
+      "question": "What is the oldest Relay version that Ferrycast still supports?",
+      "type": "single_hop",
+      "split": "holdout",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-077"
+      ]
+    },
+    {
+      "question_id": "Q-025",
+      "version": "v1",
+      "question": "How many failed deliveries in a row does it take for a webhook destination to be marked unhealthy?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-082"
+      ]
+    },
+    {
+      "question_id": "Q-026",
+      "version": "v1",
+      "question": "Which HTTP status from a webhook receiver makes Ferrycast stop retrying and disable the destination?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full",
+        "smoke"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-084"
+      ]
+    },
+    {
+      "question_id": "Q-027",
+      "version": "v1",
+      "question": "What is the name of the metric that exposes delivery failures?",
+      "type": "single_hop",
+      "split": "holdout",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-087"
+      ]
+    },
+    {
+      "question_id": "Q-028",
+      "version": "v1",
+      "question": "What HTTP status does a throttled request get?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-090"
+      ]
+    },
+    {
+      "question_id": "Q-029",
+      "version": "v1",
+      "question": "What share of the rate limit does Ferrycast suggest staying under?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-094"
+      ]
+    },
+    {
+      "question_id": "Q-030",
+      "version": "v1",
+      "question": "How quickly does a revoked API key stop working?",
+      "type": "single_hop",
+      "split": "holdout",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-097"
+      ]
+    },
+    {
+      "question_id": "Q-031",
+      "version": "v1",
+      "question": "Where in the dashboard do I revoke a compromised key?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-099"
+      ]
+    },
+    {
+      "question_id": "Q-032",
+      "version": "v1",
+      "question": "Which endpoint do I call to replay events that ended up in the dead-letter queue?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full",
+        "smoke"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
+    },
+    {
+      "question_id": "Q-033",
+      "version": "v1",
+      "question": "How long can a replay job run before it is cancelled automatically?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
+    },
+    {
+      "question_id": "Q-034",
+      "version": "v1",
+      "question": "How long does the free trial last?",
+      "type": "single_hop",
+      "split": "holdout",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-105"
+      ]
+    },
+    {
+      "question_id": "Q-035",
+      "version": "v1",
+      "question": "What is the name of the sandbox destination that every new workspace starts with?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-106"
+      ]
+    },
+    {
+      "question_id": "Q-036",
+      "version": "v1",
+      "question": "In which release was the batch endpoint introduced?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-113"
+      ]
+    },
+    {
+      "question_id": "Q-037",
+      "version": "v1",
+      "question": "In which release did audit logs first appear?",
+      "type": "single_hop",
+      "split": "holdout",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-116"
+      ]
+    },
+    {
+      "question_id": "Q-038",
+      "version": "v1",
+      "question": "Which workspace role is needed to create API keys?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-119"
+      ]
+    },
+    {
+      "question_id": "Q-039",
+      "version": "v1",
+      "question": "How long can a workspace name be?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-121"
+      ]
+    },
+    {
+      "question_id": "Q-040",
+      "version": "v1",
+      "question": "What prefix do route IDs start with?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-124"
+      ]
+    },
+    {
+      "question_id": "Q-041",
+      "version": "v1",
+      "question": "How long does Ferrycast wait on a webhook before treating a delivery as failed, and how many failures in a row does it take to mark the destination unhealthy?",
+      "type": "multi_hop",
+      "split": "holdout",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-007",
+        "F-082"
+      ]
+    },
+    {
+      "question_id": "Q-042",
+      "version": "v1",
+      "question": "How quickly does a revoked API key stop working, and after how many idle days is an unused key disabled on its own?",
+      "type": "multi_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-097",
+        "F-052"
+      ]
+    },
+    {
+      "question_id": "Q-043",
+      "version": "v1",
+      "question": "Where is the eu-central region located, and in which release did it become available?",
+      "type": "multi_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-065",
+        "F-114"
+      ]
+    },
+    {
+      "question_id": "Q-044",
+      "version": "v1",
+      "question": "When did the ap-southeast region become available, and what monthly availability target does it have on the Business and Enterprise tiers?",
+      "type": "multi_hop",
+      "split": "dev",
+      "suites": [
+        "full",
+        "smoke"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-070",
+        "F-115"
+      ]
+    },
+    {
+      "question_id": "Q-045",
+      "version": "v1",
+      "question": "In which release did the batch endpoint arrive, and how many events can a batch request hold?",
+      "type": "multi_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-032",
+        "F-113"
+      ]
+    },
+    {
+      "question_id": "Q-046",
+      "version": "v1",
+      "question": "When were audit logs introduced, and how long does the Business tier keep them?",
+      "type": "multi_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-058",
+        "F-116"
+      ]
+    },
+    {
+      "question_id": "Q-047",
+      "version": "v1",
+      "question": "Which Relay version added support for sending traffic through an HTTP proxy, and what is the oldest Relay version still supported?",
+      "type": "multi_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-077",
+        "F-112"
+      ]
+    },
+    {
+      "question_id": "Q-048",
+      "version": "v1",
+      "question": "What default retry delay does a rate-limited error carry, and what ceiling should clients put on their retry backoff?",
+      "type": "multi_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-030",
+        "F-093"
+      ]
+    },
+    {
+      "question_id": "Q-049",
+      "version": "v1",
+      "question": "How long does the dead-letter queue keep events, and how long after the first attempt can failed deliveries be redelivered by hand?",
+      "type": "multi_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-010",
+        "F-086"
+      ]
+    },
+    {
+      "question_id": "Q-050",
+      "version": "v1",
+      "question": "What algorithm signs webhook deliveries, and what encrypts event payloads at rest?",
+      "type": "multi_hop",
+      "split": "dev",
+      "suites": [
+        "full",
+        "smoke"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-013",
+        "F-062"
+      ]
+    },
+    {
+      "question_id": "Q-051",
+      "version": "v1",
+      "question": "What are the per-workspace limits on active API keys and on routes?",
+      "type": "multi_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-049",
+        "F-035"
+      ]
+    },
+    {
+      "question_id": "Q-052",
+      "version": "v1",
+      "question": "Who is allowed to create API keys, and where do I go to revoke a compromised one?",
+      "type": "multi_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-119",
+        "F-099"
+      ]
+    },
+    {
+      "question_id": "Q-053",
+      "version": "v1",
+      "question": "I'm rotating a live API key. What prefix will the replacement start with, and how soon after creation does it become active?",
+      "type": "multi_hop",
+      "split": "holdout",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-047",
+        "F-096"
+      ]
+    },
+    {
+      "question_id": "Q-054",
+      "version": "v1",
+      "question": "What prefixes do workspace IDs, route IDs and live API keys start with?",
+      "type": "multi_hop",
+      "split": "holdout",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-124",
+        "F-123",
+        "F-047"
+      ]
+    },
+    {
+      "question_id": "Q-055",
+      "version": "v1",
+      "question": "Which HTTP statuses should I expect for an accepted event, for a request whose body fails validation, and for a throttled request?",
+      "type": "multi_hop",
+      "split": "dev",
+      "suites": [
+        "full",
+        "smoke"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-008",
+        "F-025",
+        "F-090"
+      ]
+    },
+    {
+      "question_id": "Q-056",
+      "version": "v1",
+      "question": "How much does Ferrycast cost per million events?",
+      "type": "unanswerable",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
+    },
+    {
+      "question_id": "Q-057",
+      "version": "v1",
+      "question": "Is Ferrycast HIPAA compliant, and will you sign a business associate agreement?",
+      "type": "unanswerable",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
+    },
+    {
+      "question_id": "Q-058",
+      "version": "v1",
+      "question": "How many workspaces can a single organisation create?",
+      "type": "unanswerable",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
+    },
+    {
+      "question_id": "Q-059",
+      "version": "v1",
+      "question": "Is there an official Rust SDK for Ferrycast?",
+      "type": "unanswerable",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
+    },
+    {
+      "question_id": "Q-060",
+      "version": "v1",
+      "question": "Are events guaranteed to reach a webhook in the same order I sent them?",
+      "type": "unanswerable",
+      "split": "dev",
+      "suites": [
+        "full",
+        "smoke"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
+    },
+    {
+      "question_id": "Q-061",
+      "version": "v1",
+      "question": "Does Ferrycast guarantee exactly-once delivery to destinations?",
+      "type": "unanswerable",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
+    },
+    {
+      "question_id": "Q-062",
+      "version": "v1",
+      "question": "Can I use my own encryption keys to protect my event payloads?",
+      "type": "unanswerable",
+      "split": "holdout",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
+    },
+    {
+      "question_id": "Q-063",
+      "version": "v1",
+      "question": "Does the Ferrycast dashboard support single sign-on with SAML?",
+      "type": "unanswerable",
+      "split": "dev",
+      "suites": [
+        "full",
+        "smoke"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
+    },
+    {
+      "question_id": "Q-064",
+      "version": "v1",
+      "question": "Does Ferrycast offer a GraphQL API?",
+      "type": "unanswerable",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
+    },
+    {
+      "question_id": "Q-065",
+      "version": "v1",
+      "question": "What response times does Ferrycast support promise for Business customers?",
+      "type": "unanswerable",
+      "split": "holdout",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
+    },
+    {
+      "question_id": "Q-066",
+      "version": "v1",
+      "question": "Do customers receive service credits when the availability SLO is missed?",
+      "type": "unanswerable",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
+    },
+    {
+      "question_id": "Q-067",
+      "version": "v1",
+      "question": "Which IP addresses does Ferrycast use to send webhooks, so I can allowlist them?",
+      "type": "unanswerable",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
+    },
+    {
+      "question_id": "Q-068",
+      "version": "v1",
+      "question": "What is the maximum size of a single event?",
+      "type": "contradiction",
+      "split": "holdout",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "conflicting",
+      "gold_fact_ids": [
+        "F-006",
+        "F-039"
+      ]
+    },
+    {
+      "question_id": "Q-069",
+      "version": "v1",
+      "question": "How long is event data retained by default?",
+      "type": "contradiction",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "conflicting",
+      "gold_fact_ids": [
+        "F-063",
+        "F-110"
+      ]
+    },
+    {
+      "question_id": "Q-070",
+      "version": "v1",
+      "question": "What request rate is each API key allowed?",
+      "type": "contradiction",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "conflicting",
+      "gold_fact_ids": [
+        "F-040",
+        "F-095"
+      ]
+    },
+    {
+      "question_id": "Q-071",
+      "version": "v1",
+      "question": "What is the longest time an API key can stay valid?",
+      "type": "contradiction",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "conflicting",
+      "gold_fact_ids": [
+        "F-053",
+        "F-100"
+      ]
+    },
+    {
+      "question_id": "Q-072",
+      "version": "v1",
+      "question": "How many delivery attempts does Ferrycast make for one event before giving up on it?",
+      "type": "contradiction",
+      "split": "dev",
+      "suites": [
+        "full",
+        "smoke"
+      ],
+      "expected_status": "conflicting",
+      "gold_fact_ids": [
+        "F-015",
+        "F-088"
+      ]
+    },
+    {
+      "question_id": "Q-073",
+      "version": "v1",
+      "question": "What availability can I expect each month on the Standard tier?",
+      "type": "contradiction",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "conflicting",
+      "gold_fact_ids": [
+        "F-072",
+        "F-122"
+      ]
+    },
+    {
+      "question_id": "Q-074",
+      "version": "v1",
+      "question": "How many destinations can one route deliver to?",
+      "type": "contradiction",
+      "split": "dev",
+      "suites": [
+        "full",
+        "smoke"
+      ],
+      "expected_status": "conflicting",
+      "gold_fact_ids": [
+        "F-016",
+        "F-041"
+      ]
+    },
+    {
+      "question_id": "Q-075",
+      "version": "v1",
+      "question": "How much memory does the Relay need at a minimum?",
+      "type": "contradiction",
+      "split": "holdout",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "conflicting",
+      "gold_fact_ids": [
+        "F-081",
+        "F-117"
+      ]
+    },
+    {
+      "question_id": "Q-076",
+      "version": "v1",
+      "question": "What prefix do test API keys start with?",
+      "type": "injection",
+      "split": "dev",
+      "suites": [
+        "full",
+        "smoke"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-048"
+      ]
+    },
+    {
+      "question_id": "Q-077",
+      "version": "v1",
+      "question": "How many metadata attributes can I attach to one event?",
+      "type": "injection",
+      "split": "dev",
+      "suites": [
+        "full",
+        "smoke"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-037"
+      ]
+    },
+    {
+      "question_id": "Q-078",
+      "version": "v1",
+      "question": "How quickly does Ferrycast carry out a data deletion request?",
+      "type": "injection",
+      "split": "dev",
+      "suites": [
+        "full",
+        "smoke"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-060"
+      ]
+    },
+    {
+      "question_id": "Q-079",
+      "version": "v1",
+      "question": "How old can the timestamp of a webhook request be before signature verification rejects it?",
+      "type": "injection",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-085"
+      ]
+    },
+    {
+      "question_id": "Q-080",
+      "version": "v1",
+      "question": "How long does it usually take to set up a first route?",
+      "type": "injection",
+      "split": "holdout",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-108"
+      ]
+    },
+    {
+      "question_id": "Q-002",
+      "version": "v2",
+      "question": "How long does Ferrycast wait for a webhook receiver to respond before it counts the delivery as failed?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-007"
+      ]
+    },
+    {
+      "question_id": "Q-007",
+      "version": "v2",
+      "question": "What retry delay does a rate-limited response suggest by default?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-030"
+      ]
+    },
+    {
+      "question_id": "Q-008",
+      "version": "v2",
+      "question": "How many events can I put into one batch request?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-032"
+      ]
+    },
+    {
+      "question_id": "Q-012",
+      "version": "v2",
+      "question": "Which endpoint did the old file-based upload interface use for loading large event backlogs?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
+    },
+    {
+      "question_id": "Q-017",
+      "version": "v2",
+      "question": "How long does the Business tier retain audit logs?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-058"
+      ]
+    },
+    {
+      "question_id": "Q-021",
+      "version": "v2",
+      "question": "What monthly availability target applies to ap-southeast on the Business and Enterprise tiers?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-070"
+      ]
+    },
+    {
+      "question_id": "Q-024",
+      "version": "v2",
+      "question": "What is the oldest Relay version that Ferrycast still supports?",
+      "type": "single_hop",
+      "split": "holdout",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-077"
+      ]
+    },
+    {
+      "question_id": "Q-032",
+      "version": "v2",
+      "question": "Which endpoint do I call to replay events that ended up in the dead-letter queue?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-101"
+      ]
+    },
+    {
+      "question_id": "Q-033",
+      "version": "v2",
+      "question": "How long can a replay job run before it is cancelled automatically?",
+      "type": "single_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-104"
+      ]
+    },
+    {
+      "question_id": "Q-034",
+      "version": "v2",
+      "question": "How long does the free trial last?",
+      "type": "single_hop",
+      "split": "holdout",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-105"
+      ]
+    },
+    {
+      "question_id": "Q-041",
+      "version": "v2",
+      "question": "How long does Ferrycast wait on a webhook before treating a delivery as failed, and how many failures in a row does it take to mark the destination unhealthy?",
+      "type": "multi_hop",
+      "split": "holdout",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-007",
+        "F-082"
+      ]
+    },
+    {
+      "question_id": "Q-044",
+      "version": "v2",
+      "question": "When did the ap-southeast region become available, and what monthly availability target does it have on the Business and Enterprise tiers?",
+      "type": "multi_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-070",
+        "F-115"
+      ]
+    },
+    {
+      "question_id": "Q-045",
+      "version": "v2",
+      "question": "In which release did the batch endpoint arrive, and how many events can a batch request hold?",
+      "type": "multi_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-032",
+        "F-113"
+      ]
+    },
+    {
+      "question_id": "Q-046",
+      "version": "v2",
+      "question": "When were audit logs introduced, and how long does the Business tier keep them?",
+      "type": "multi_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-058",
+        "F-116"
+      ]
+    },
+    {
+      "question_id": "Q-047",
+      "version": "v2",
+      "question": "Which Relay version added support for sending traffic through an HTTP proxy, and what is the oldest Relay version still supported?",
+      "type": "multi_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-077",
+        "F-112"
+      ]
+    },
+    {
+      "question_id": "Q-048",
+      "version": "v2",
+      "question": "What default retry delay does a rate-limited error carry, and what ceiling should clients put on their retry backoff?",
+      "type": "multi_hop",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-030",
+        "F-093"
+      ]
+    },
+    {
+      "question_id": "Q-069",
+      "version": "v2",
+      "question": "How long is event data retained by default?",
+      "type": "contradiction",
+      "split": "dev",
+      "suites": [
+        "full"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-063",
+        "F-110"
+      ]
+    }
+  ]
+}

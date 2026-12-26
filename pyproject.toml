@@ -120,6 +120,12 @@ source_modules = ["grounded_docs.ingest", "grounded_docs.retrieval"]
 forbidden_modules = ["grounded_docs.agent", "grounded_docs.llm.adapters"]
 
 [[tool.importlinter.contracts]]
+name = "eval metrics check the validator, so they never import it"
+type = "forbidden"
+source_modules = ["grounded_docs.evals.metrics"]
+forbidden_modules = ["grounded_docs.validate"]
+
+[[tool.importlinter.contracts]]
 name = "domain imports nothing else from the package"
 type = "forbidden"
 source_modules = ["grounded_docs.domain"]

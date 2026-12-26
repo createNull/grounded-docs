@@ -109,6 +109,27 @@ def test_search_shows_quotable_passages(stored: Conn, strategy: Strategy) -> Non
     assert "text that a reader of the PDF may not see" in result.content
 
 
+def test_the_found_chunks_go_to_on_found(stored: Conn) -> None:
+    found: list[list[str]] = []
+    tools = DocumentTools(
+        stored,
+        FakeEmbedder("fake"),
+        strategy="section",
+        mode="keyword",
+        on_found=lambda chunks: found.append([chunk.section_id for chunk in chunks]),
+    )
+
+    def call(name: str, **arguments: JsonValue) -> None:
+        tools.run(ToolCall(name=name, arguments=arguments))
+
+    call("search_docs", query="ferns", version="v1")
+    call("search_docs", query="submarine", version="v1")
+    call("search_docs", query="ferns", version="v9")  # an error is no search
+    call("read_section", section_id="garden", version="v1")
+
+    assert found == [["garden"], []]
+
+
 def test_search_uses_the_chunks_of_its_strategy(conn: Conn) -> None:
     long = [block(f"Lamp number {n} has a brass switch and a green shade.") for n in range(12)]
     save(conn, "v1", section("house/lamps", *long, block("The last lamp.", page=2)))

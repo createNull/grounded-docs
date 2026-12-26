@@ -20,6 +20,7 @@ Notes on the build:
 - `tools/corpus/changes.py` derives the v1-to-v2 change list from the registry and writes `data/corpus/changes.yaml`.
 - `tools/corpus/questions.py` recomputes the question labels in `data/corpus/questions.yaml` from the registry, so the tests fail when the file disagrees. Its command line only rewrites the `holdout` flags.
 - `tools/corpus/diff_questions.py` finds the sections that hold the gold facts in the PDFs and writes `data/corpus/diff-questions.json`, without the holdout questions.
+- `tools/corpus/eval_cases.py` writes `data/corpus/eval-cases.json`, what `gdocs eval` asks and what is right: every fact of each version with its passage and section, the canaries, and every question for v1 and the changed ones for v2. It holds the holdout questions too, marked as such; `gdocs eval` asks them only with `--holdout`.
 - `tools/corpus/stats.py` prints the quota table in Counts. It exits 0 only when every row matches the spec.
 
 ## Counts
@@ -133,6 +134,7 @@ Not intended for training models, and not a benchmark of real-world documentatio
 | `data/corpus/questions.yaml` | Eval questions with labels and holdout flags |
 | `data/corpus/changes.yaml` | v1-to-v2 change list, derived from the registry |
 | `data/corpus/diff-questions.json` | Tuning questions for `gdocs diff`, each with the sections that hold its gold facts |
+| `data/corpus/eval-cases.json` | Cases of `gdocs eval`: facts by version, canaries, and questions with their expected status, gold facts, split and suites |
 | `data/corpus/build/docs-v1.pdf` | Rendered v1 corpus |
 | `data/corpus/build/docs-v2.pdf` | Rendered v2 corpus |
 | `data/corpus/build/docs-v1.md` | Markdown source of the v1 corpus |
