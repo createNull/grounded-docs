@@ -66,4 +66,7 @@ to the reader. Some answers do that now, after a repair.
 
 - `eval/reports/hard-2026-12-29-ce7b956.md`: the run before this change, with the lost answers under
   "What went wrong".
+- `eval/reports/hard-2026-12-29-4969251.md`: the run after it, with the validator on. The table "Validator
+  on and off" compares it with the validator-off results of the run before; this change does not touch
+  them. All four answers are back. The one of ministral comes from the repair and has no "no".
 - `tests/unit/test_values.py`: `REPEATED` has what passes now, and `NOT_ONLY_REPEATED` what does not.
