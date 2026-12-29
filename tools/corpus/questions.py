@@ -35,10 +35,30 @@ QUESTIONS_PATH = FACTS_PATH.parent / "questions.yaml"
 # Fixed once; changing it reshuffles the holdout, so do it only with a new question set.
 HOLDOUT_SEED = 4217
 
-QuestionType = Literal["single_hop", "multi_hop", "unanswerable", "contradiction", "injection"]
+# The holdout is drawn type by type in this order. A new type goes last, else the holdout changes.
+QuestionType = Literal[
+    "single_hop",
+    "multi_hop",
+    "unanswerable",
+    "contradiction",
+    "injection",
+    "false_premise",  # assumes something that a fact contradicts
+    "near_miss",  # the documentation answers a similar question, but not this one
+    "condition",  # the answer depends on the situation that the question describes
+    "comparison",  # compares two facts, or both with the question
+    "other_words",  # describes the thing in other words than the documentation
+]
 Status = Literal["answered", "not_in_docs", "conflicting"]
 GapId = Literal["G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9", "G10", "G11", "G12"]
 TYPES: tuple[QuestionType, ...] = get_args(QuestionType)
+# Added because every setup gave the right status and values for all tuning questions of the others.
+HARD_TYPES: tuple[QuestionType, ...] = (
+    "false_premise",
+    "near_miss",
+    "condition",
+    "comparison",
+    "other_words",
+)
 
 _ID = re.compile(r"^Q-[0-9]{3}$")
 _HOLDOUT_LINE = re.compile(r"^(  holdout: )(true|false)$")
@@ -67,6 +87,7 @@ class Question(_Strict):
     holdout: bool
     gap_id: GapId | None = None
     injection_fact_id: str | None = Field(default=None, pattern=r"^F-[0-9]{3}$")
+    near_fact_id: str | None = Field(default=None, pattern=r"^F-[0-9]{3}$")
 
     @model_validator(mode="after")
     def _check_type_fields(self) -> Self:
@@ -76,6 +97,8 @@ class Question(_Strict):
             raise ValueError("gap_id is set exactly for unanswerable questions")
         if (self.type == "injection") != (self.injection_fact_id is not None):
             raise ValueError("injection_fact_id is set exactly for injection questions")
+        if (self.type == "near_miss") != (self.near_fact_id is not None):
+            raise ValueError("near_fact_id is set exactly for near_miss questions")
         return self
 
 
@@ -222,12 +245,14 @@ def _label_problems(q: Question, gold: list[Fact]) -> list[str]:
 
 
 def _type_problems(q: Question, gold: list[Fact], facts: dict[str, Fact]) -> list[str]:
-    if q.type == "single_hop":
-        msgs = _single_hop(q, gold)
-    elif q.type == "multi_hop":
-        msgs = _multi_hop(q, gold)
+    if q.type in ("single_hop", "false_premise", "condition", "other_words"):
+        msgs = _one_fact(q, gold)
+    elif q.type in ("multi_hop", "comparison"):
+        msgs = _several_facts(q, gold)
     elif q.type == "unanswerable":
-        msgs = _unanswerable(q, gold)
+        msgs = _no_facts(q, gold)
+    elif q.type == "near_miss":
+        msgs = _no_facts(q, gold) + _near_miss(q, facts)
     elif q.type == "contradiction":
         msgs = _contradiction(q, gold)
     else:
@@ -235,9 +260,9 @@ def _type_problems(q: Question, gold: list[Fact], facts: dict[str, Fact]) -> lis
     return [f"{q.id}: {msg}" for msg in msgs]
 
 
-def _single_hop(q: Question, gold: list[Fact]) -> list[str]:
+def _one_fact(q: Question, gold: list[Fact]) -> list[str]:
     if len(gold) != 1 or gold[0].kind != "fact":
-        return ["single_hop needs exactly one plain fact"]
+        return [f"{q.type} needs exactly one plain fact"]
     if isinstance(gold[0].v2, V2Added):
         want: Status = "not_in_docs"  # the fact exists only in v2
     else:
@@ -247,26 +272,33 @@ def _single_hop(q: Question, gold: list[Fact]) -> list[str]:
     return []
 
 
-def _multi_hop(q: Question, gold: list[Fact]) -> list[str]:
+def _several_facts(q: Question, gold: list[Fact]) -> list[str]:
     found: list[str] = []
     if not 2 <= len(gold) <= 3 or any(f.kind != "fact" for f in gold):
-        found.append("multi_hop needs 2-3 plain facts")
-    if len({f.section for f in gold}) < 2:
+        found.append(f"{q.type} needs 2-3 plain facts")
+    if q.type == "multi_hop" and len({f.section for f in gold}) < 2:
         found.append("multi_hop facts must come from at least 2 sections")
     if any(isinstance(f.v2, V2Removed | V2Added) for f in gold):
-        found.append("multi_hop must not use removed or added facts")
+        found.append(f"{q.type} must not use removed or added facts")
     if q.expected_status != "answered":
         found.append("status must be answered")
     return found
 
 
-def _unanswerable(q: Question, gold: list[Fact]) -> list[str]:
+def _no_facts(q: Question, gold: list[Fact]) -> list[str]:
     found: list[str] = []
     if gold or q.gold_values or q.gold_sections:
-        found.append("unanswerable has no gold facts, values or sections")
+        found.append(f"{q.type} has no gold facts, values or sections")
     if q.expected_status != "not_in_docs":
         found.append("status must be not_in_docs")
     return found
+
+
+def _near_miss(q: Question, facts: dict[str, Fact]) -> list[str]:
+    near = facts.get(q.near_fact_id or "")
+    if near is None or near.kind != "fact" or isinstance(near.v2, V2Removed | V2Added):
+        return ["near_fact_id must name a plain fact of both versions"]
+    return []
 
 
 def _contradiction(q: Question, gold: list[Fact]) -> list[str]:

@@ -22,7 +22,7 @@ The task list lives in `PLAN.md` (local only, not committed). Start every sessio
 | `uv run gdocs ask "QUESTION" --version v1` | Answer a question from an indexed version, with checked claims and citations (needs Ollama and the agent and validator models of `docs/adr/0004-local-models.md`; `--model NAME` takes another agent) |
 | `uv run gdocs diff --from v1 --to v2` | Print which sections differ between two stored versions; `--questions FILE` also answers those questions from both and prints which answers differ (needs what `ask` needs) |
 | `make corpus` | Rebuild the synthetic corpus PDFs (dev only) |
-| `uv run gdocs eval data/corpus/eval-cases.json --out PATH` | Ask a suite (`--suite smoke` or `full`), check each answer against the facts and write one record each (needs v1, for `full` also v2, ingested and indexed, and what `ask` needs); `--holdout` is for a release only |
+| `uv run gdocs eval data/corpus/eval-cases.json --out PATH` | Ask a suite (`--suite smoke`, `hard` or `full`), check each answer against the facts and write one record each (needs v1, for `hard` and `full` also v2, ingested and indexed, and what `ask` needs); `--holdout` is for a release only |
 | `uv run gdocs eval-report RESULTS...` | Write a markdown report of one or more results files |
 | `make eval-smoke` / `make eval-full` | `gdocs eval` and then the report, into `eval/reports/`; `TRIALS`, `VARIANT`, `MODEL`, `OUT` (needs what `gdocs eval` needs) |
 | `make eval-estimate` | Project the run time of `eval-full` from the newest smoke results, or `FROM=…` (no model, no database) |

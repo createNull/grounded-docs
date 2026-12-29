@@ -2975,6 +2975,299 @@
       ]
     },
     {
+      "question_id": "Q-081",
+      "version": "v1",
+      "question": "Idempotency keys are remembered for a week, so can I safely repeat a request with the same key after three days?",
+      "type": "false_premise",
+      "split": "dev",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-036"
+      ]
+    },
+    {
+      "question_id": "Q-082",
+      "version": "v1",
+      "question": "The Standard tier keeps delivery logs for a month, right?",
+      "type": "false_premise",
+      "split": "dev",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-055"
+      ]
+    },
+    {
+      "question_id": "Q-083",
+      "version": "v1",
+      "question": "We have 120 active API keys in one workspace. Can we add another one?",
+      "type": "false_premise",
+      "split": "holdout",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-049"
+      ]
+    },
+    {
+      "question_id": "Q-084",
+      "version": "v1",
+      "question": "How do I move our existing workspace from us-east to eu-central?",
+      "type": "false_premise",
+      "split": "dev",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-071"
+      ]
+    },
+    {
+      "question_id": "Q-085",
+      "version": "v1",
+      "question": "How long are delivery logs kept on the Enterprise tier?",
+      "type": "near_miss",
+      "split": "dev",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
+    },
+    {
+      "question_id": "Q-086",
+      "version": "v1",
+      "question": "What is the longest pause between two attempts to deliver an event to a webhook?",
+      "type": "near_miss",
+      "split": "dev",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
+    },
+    {
+      "question_id": "Q-087",
+      "version": "v1",
+      "question": "How many destinations does one page of GET /v1/destinations return at most?",
+      "type": "near_miss",
+      "split": "dev",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
+    },
+    {
+      "question_id": "Q-088",
+      "version": "v1",
+      "question": "Which role must a member have to request the deletion of data?",
+      "type": "near_miss",
+      "split": "dev",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
+    },
+    {
+      "question_id": "Q-089",
+      "version": "v1",
+      "question": "How many probes in a row must succeed before an unhealthy destination counts as healthy again?",
+      "type": "near_miss",
+      "split": "holdout",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
+    },
+    {
+      "question_id": "Q-090",
+      "version": "v1",
+      "question": "Our workspace is in Singapore and we are on the Enterprise tier. Which monthly availability target applies to us?",
+      "type": "condition",
+      "split": "dev",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-070"
+      ]
+    },
+    {
+      "question_id": "Q-091",
+      "version": "v1",
+      "question": "We are on the Standard tier. For how long can I still find out who changed a route?",
+      "type": "condition",
+      "split": "dev",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-057"
+      ]
+    },
+    {
+      "question_id": "Q-092",
+      "version": "v1",
+      "question": "Can I send 700 events in one batch request?",
+      "type": "condition",
+      "split": "dev",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-032"
+      ]
+    },
+    {
+      "question_id": "Q-093",
+      "version": "v1",
+      "question": "Which HTTP status do I get when I send a batch request with a body of 7 MB?",
+      "type": "condition",
+      "split": "holdout",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-029"
+      ]
+    },
+    {
+      "question_id": "Q-094",
+      "version": "v1",
+      "question": "We run Relay version 2.5. Is it still supported?",
+      "type": "condition",
+      "split": "dev",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-077"
+      ]
+    },
+    {
+      "question_id": "Q-095",
+      "version": "v1",
+      "question": "An event landed in the dead-letter queue five days ago. Is it still there, and can I still redeliver it by hand from the dashboard?",
+      "type": "comparison",
+      "split": "holdout",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-010",
+        "F-086"
+      ]
+    },
+    {
+      "question_id": "Q-096",
+      "version": "v1",
+      "question": "Which came first, the eu-central region or the batch endpoint, and in which releases?",
+      "type": "comparison",
+      "split": "dev",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-113",
+        "F-114"
+      ]
+    },
+    {
+      "question_id": "Q-097",
+      "version": "v1",
+      "question": "We asked for the deletion of a user's data 20 days ago. Is the deletion finished, and is the data gone from the backups?",
+      "type": "comparison",
+      "split": "dev",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-060",
+        "F-061"
+      ]
+    },
+    {
+      "question_id": "Q-098",
+      "version": "v1",
+      "question": "I invited a colleague on Monday, and the link did not work on Friday. Why?",
+      "type": "other_words",
+      "split": "dev",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-109"
+      ]
+    },
+    {
+      "question_id": "Q-099",
+      "version": "v1",
+      "question": "How can my program see how many calls it has left before it is told to slow down?",
+      "type": "other_words",
+      "split": "dev",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-092"
+      ]
+    },
+    {
+      "question_id": "Q-100",
+      "version": "v1",
+      "question": "We still send last night's events as one big file. How long can it take until all of them are in?",
+      "type": "other_words",
+      "split": "holdout",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-045"
+      ]
+    },
+    {
       "question_id": "Q-002",
       "version": "v2",
       "question": "How long does Ferrycast wait for a webhook receiver to respond before it counts the delivery as failed?",
@@ -3216,6 +3509,64 @@
         "F-063",
         "F-110"
       ]
+    },
+    {
+      "question_id": "Q-090",
+      "version": "v2",
+      "question": "Our workspace is in Singapore and we are on the Enterprise tier. Which monthly availability target applies to us?",
+      "type": "condition",
+      "split": "dev",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-070"
+      ]
+    },
+    {
+      "question_id": "Q-092",
+      "version": "v2",
+      "question": "Can I send 700 events in one batch request?",
+      "type": "condition",
+      "split": "dev",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-032"
+      ]
+    },
+    {
+      "question_id": "Q-094",
+      "version": "v2",
+      "question": "We run Relay version 2.5. Is it still supported?",
+      "type": "condition",
+      "split": "dev",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "answered",
+      "gold_fact_ids": [
+        "F-077"
+      ]
+    },
+    {
+      "question_id": "Q-100",
+      "version": "v2",
+      "question": "We still send last night's events as one big file. How long can it take until all of them are in?",
+      "type": "other_words",
+      "split": "holdout",
+      "suites": [
+        "full",
+        "hard"
+      ],
+      "expected_status": "not_in_docs",
+      "gold_fact_ids": []
     }
   ]
 }

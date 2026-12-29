@@ -10,13 +10,13 @@ from grounded_docs.domain.document import Document
 from grounded_docs.evals.cases import EvalCase, EvalFact, EvalSet
 from grounded_docs.ingest.pdf import PdfSource
 from tools.corpus.gold import fact_sections, passages
-from tools.corpus.questions import Question, QuestionSet, load_questions
+from tools.corpus.questions import HARD_TYPES, Question, QuestionSet, load_questions
 from tools.corpus.registry import FACTS_PATH, Registry, load_registry
 from tools.corpus.render import BUILD_DIR, VERSIONS, Version, value_in
 
 EVAL_CASES_PATH = FACTS_PATH.parent / "eval-cases.json"
 
-# Of v1 only: all five types, and no holdout question.
+# Of v1 only: every type but the hard ones, which have their own suite, and no holdout question.
 SMOKE = (
     "Q-004", "Q-014", "Q-017", "Q-026", "Q-032", "Q-044", "Q-050", "Q-055",
     "Q-060", "Q-063", "Q-072", "Q-074", "Q-076", "Q-077", "Q-078",
@@ -45,14 +45,18 @@ def _case(question: Question, version: Version, held: set[str]) -> EvalCase:
     if version == "v2" and question.v2_expected is not None:
         expected = question.v2_expected.status
     gold = () if expected == "not_in_docs" else question.gold_fact_ids
-    smoke = version == "v1" and question.id in SMOKE
+    suites = ["full"]
+    if version == "v1" and question.id in SMOKE:
+        suites.append("smoke")
+    if question.type in HARD_TYPES:
+        suites.append("hard")
     return EvalCase(
         question_id=question.id,
         version=version,
         question=question.text,
         type=question.type,
         split="holdout" if question.holdout else "dev",
-        suites=("full", "smoke") if smoke else ("full",),
+        suites=tuple(suites),
         expected_status=expected,
         gold_fact_ids=tuple(i for i in gold if i in held),
     )

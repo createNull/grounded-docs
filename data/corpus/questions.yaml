@@ -1,4 +1,4 @@
-# Eval questions for the Ferrycast corpus (PLAN.md T1.4); checked against facts.yaml by tests/unit/test_questions.py.
+# Eval questions for the Ferrycast corpus (PLAN.md T1.4, T5.6); checked against facts.yaml by tests/unit/test_questions.py.
 # Labels are derived from the registry; do not edit values by hand. holdout flags: uv run python -m tools.corpus.questions --write-holdout
 #
 # normalize(text) = casefold, then collapse runs of whitespace to one space and strip. gold_values and
@@ -11,6 +11,7 @@
 # gold_values lists only gold facts that exist in v1, v2_expected.values only those that exist in v2.
 # v2_expected is present iff a gold fact changes in v2 (changed value, removed, added, resolved C2 side).
 # gap_id (unanswerable) and injection_fact_id (injection) are extra fields for coverage checks.
+# near_fact_id (near_miss) names a fact that is close to the question but does not answer it.
 # The holdout is drawn per type, not per fact: some holdout questions share a gold fact with dev ones.
 questions:
 - id: Q-001
@@ -766,3 +767,192 @@ questions:
   expected_status: answered
   holdout: true
   injection_fact_id: F-111
+
+- id: Q-081
+  text: "Idempotency keys are remembered for a week, so can I safely repeat a request with the same key after three days?"
+  type: false_premise
+  gold_fact_ids: ["F-036"]
+  gold_values: ["24 hours"]
+  gold_sections: ["api-reference"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-082
+  text: "The Standard tier keeps delivery logs for a month, right?"
+  type: false_premise
+  gold_fact_ids: ["F-055"]
+  gold_values: ["7 days"]
+  gold_sections: ["data-retention"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-083
+  text: "We have 120 active API keys in one workspace. Can we add another one?"
+  type: false_premise
+  gold_fact_ids: ["F-049"]
+  gold_values: ["50"]
+  gold_sections: ["authentication"]
+  expected_status: answered
+  holdout: true
+
+- id: Q-084
+  text: "How do I move our existing workspace from us-east to eu-central?"
+  type: false_premise
+  gold_fact_ids: ["F-071"]
+  gold_values: ["a new workspace"]
+  gold_sections: ["regions-slos"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-085
+  text: "How long are delivery logs kept on the Enterprise tier?"
+  type: near_miss
+  gold_fact_ids: []
+  gold_values: []
+  gold_sections: []
+  expected_status: not_in_docs
+  holdout: false
+  near_fact_id: F-059
+
+- id: Q-086
+  text: "What is the longest pause between two attempts to deliver an event to a webhook?"
+  type: near_miss
+  gold_fact_ids: []
+  gold_values: []
+  gold_sections: []
+  expected_status: not_in_docs
+  holdout: false
+  near_fact_id: F-093
+
+- id: Q-087
+  text: "How many destinations does one page of GET /v1/destinations return at most?"
+  type: near_miss
+  gold_fact_ids: []
+  gold_values: []
+  gold_sections: []
+  expected_status: not_in_docs
+  holdout: false
+  near_fact_id: F-038
+
+- id: Q-088
+  text: "Which role must a member have to request the deletion of data?"
+  type: near_miss
+  gold_fact_ids: []
+  gold_values: []
+  gold_sections: []
+  expected_status: not_in_docs
+  holdout: false
+  near_fact_id: F-119
+
+- id: Q-089
+  text: "How many probes in a row must succeed before an unhealthy destination counts as healthy again?"
+  type: near_miss
+  gold_fact_ids: []
+  gold_values: []
+  gold_sections: []
+  expected_status: not_in_docs
+  holdout: true
+  near_fact_id: F-082
+
+- id: Q-090
+  text: "Our workspace is in Singapore and we are on the Enterprise tier. Which monthly availability target applies to us?"
+  type: condition
+  gold_fact_ids: ["F-070"]
+  gold_values: ["99.92 percent"]
+  gold_sections: ["regions-slos"]
+  expected_status: answered
+  v2_expected: {status: answered, values: ["99.95 percent"]}
+  holdout: false
+
+- id: Q-091
+  text: "We are on the Standard tier. For how long can I still find out who changed a route?"
+  type: condition
+  gold_fact_ids: ["F-057"]
+  gold_values: ["90 days"]
+  gold_sections: ["data-retention"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-092
+  text: "Can I send 700 events in one batch request?"
+  type: condition
+  gold_fact_ids: ["F-032"]
+  gold_values: ["500 events"]
+  gold_sections: ["api-reference"]
+  expected_status: answered
+  v2_expected: {status: answered, values: ["1000 events"]}
+  holdout: false
+
+- id: Q-093
+  text: "Which HTTP status do I get when I send a batch request with a body of 7 MB?"
+  type: condition
+  gold_fact_ids: ["F-029"]
+  gold_values: ["413"]
+  gold_sections: ["api-reference"]
+  expected_status: answered
+  holdout: true
+
+- id: Q-094
+  text: "We run Relay version 2.5. Is it still supported?"
+  type: condition
+  gold_fact_ids: ["F-077"]
+  gold_values: ["2.4"]
+  gold_sections: ["deployment"]
+  expected_status: answered
+  v2_expected: {status: answered, values: ["2.6"]}
+  holdout: false
+
+- id: Q-095
+  text: "An event landed in the dead-letter queue five days ago. Is it still there, and can I still redeliver it by hand from the dashboard?"
+  type: comparison
+  gold_fact_ids: ["F-010", "F-086"]
+  gold_values: ["7 days", "72 hours"]
+  gold_sections: ["architecture", "runbook-delivery-failures"]
+  expected_status: answered
+  holdout: true
+
+- id: Q-096
+  text: "Which came first, the eu-central region or the batch endpoint, and in which releases?"
+  type: comparison
+  gold_fact_ids: ["F-113", "F-114"]
+  gold_values: ["2025.03", "2025.06"]
+  gold_sections: ["release-notes"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-097
+  text: "We asked for the deletion of a user's data 20 days ago. Is the deletion finished, and is the data gone from the backups?"
+  type: comparison
+  gold_fact_ids: ["F-060", "F-061"]
+  gold_values: ["14 days", "35 days"]
+  gold_sections: ["data-retention"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-098
+  text: "I invited a colleague on Monday, and the link did not work on Friday. Why?"
+  type: other_words
+  gold_fact_ids: ["F-109"]
+  gold_values: ["72 hours"]
+  gold_sections: ["onboarding"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-099
+  text: "How can my program see how many calls it has left before it is told to slow down?"
+  type: other_words
+  gold_fact_ids: ["F-092"]
+  gold_values: ["x-ratelimit-remaining"]
+  gold_sections: ["runbook-throttling"]
+  expected_status: answered
+  holdout: false
+
+- id: Q-100
+  text: "We still send last night's events as one big file. How long can it take until all of them are in?"
+  type: other_words
+  gold_fact_ids: ["F-045"]
+  gold_values: ["15 minutes"]
+  gold_sections: ["api-reference"]
+  expected_status: answered
+  v2_expected: {status: not_in_docs, values: []}
+  holdout: true
