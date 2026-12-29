@@ -705,12 +705,21 @@ def validator(provider: FakeProvider) -> Validator:
     return Validator(guard, load_validator_prompt(name), name)
 
 
-def checked(judged: FakeProvider, *drafts: str) -> tuple[Answer, FakeProvider]:
+def checked(
+    judged: FakeProvider,
+    *drafts: str,
+    question: str = "q",
+    documents: FakeDocuments | None = None,
+) -> tuple[Answer, FakeProvider]:
     """The answer with the validator on, and the provider of the agent."""
     agent = FakeProvider([*SEARCHED, *map(reply, drafts)])
     guard = BudgetGuard(agent, Budget(max_tokens=10**6, max_seconds=600))
     answer = loop.answer_question(
-        "q", "v1", provider=guard, documents=FakeDocuments(), validator=validator(judged)
+        question,
+        "v1",
+        provider=guard,
+        documents=documents or FakeDocuments(),
+        validator=validator(judged),
     )
     return answer, agent
 
@@ -748,6 +757,30 @@ def test_the_text_of_the_model_is_not_used() -> None:
     answer, _ = checked(judge(YES, YES), said)
 
     assert answer.answer_text == "Water on Sunday.\nWater on Monday."
+
+
+def test_a_claim_can_repeat_a_number_of_the_question_only_next_to_one_of_its_quote() -> None:
+    pots = cite("garden/pots", "10 or 20")
+    wrong = draft(claims=[claim(pots, text="There are 12 pots.")])
+    said = "12 pots are not possible, only 10 or 20."
+    right = draft(claims=[claim(pots, text=said)])
+
+    for drafts in [(right,), (wrong, right)]:
+        judged = judge(YES)
+        answer, agent = checked(judged, *drafts, question="Can there be 12 pots?")
+        assert answer.answer_text == said
+        assert len(judged.requests) == 1
+    assert f"claims[0].text: {UNKNOWN_VALUE}" in repair_of(agent)
+
+
+def test_a_number_of_another_passage_is_no_number_of_the_question() -> None:
+    documents = FakeDocuments(found("Can there be 12 pots?"))
+    said = claim(cite("garden/pots", "10 or 20"), text="12 pots are not possible, only 10 or 20.")
+    judged = judge()
+
+    answer, _ = checked(judged, *[draft(claims=[said])] * 2, documents=documents)
+
+    assert (answer.status, judged.requests) == ("not_in_docs", [])
 
 
 def test_the_model_is_not_asked_about_a_number_that_the_quote_lacks() -> None:
@@ -1099,6 +1132,6 @@ def test_the_tokens_of_the_validator_are_no_part_of_the_conversation() -> None:
     run = loop._Run("v1", guard, FakeDocuments(), small, messages)
     evidence = Evidence(heading_path=("Garden",), header=None, text="Water on Sunday.")
 
-    assert run._check_claim(small, "Water on Sunday.", [evidence]) is None
+    assert run._check_claim(small, "q", "Water on Sunday.", [evidence]) is None
 
     assert (run.input_tokens, run.output_tokens, run._size) == (1000, 100, 10)

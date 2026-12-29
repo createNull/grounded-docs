@@ -146,7 +146,7 @@ Not intended for training models, and not a benchmark of real-world documentatio
 - The holdout is drawn per question type, not per fact, so some holdout questions share a gold fact with dev questions.
 - That the documentation does not answer the `near_miss` questions was checked by reading every sentence about their topic in both versions. Unlike the gap topics, no lint guards it: read again when a fact or a template about these topics changes.
 - The metrics read values, not sentences (ADR-0006). For a question that asks for a yes or a no, or for an order, the wrong one next to the right value counts as correct. So read the answers of the suite `hard`; its `answer_correct` alone does not show whether the harder part is right.
-- No question asks for a calculation. The validator refuses a claim with a number that the cited passage does not have, so a computed result cannot pass.
+- No question asks for a calculation. The validator refuses a claim with a number that neither the cited passage nor the question has, so a computed result cannot pass unless the question states it.
 - `gold_values` are labels. How an answer is matched against them will be defined by the eval runner (T5.3), not by the data.
 
 ## Files
