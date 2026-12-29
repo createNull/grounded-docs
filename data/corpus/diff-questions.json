@@ -445,5 +445,102 @@
     "sections": [
       "runbook-delivery-failures-and-retries/check-signature-verification"
     ]
+  },
+  {
+    "id": "Q-081",
+    "question": "Idempotency keys are remembered for a week, so can I safely repeat a request with the same key after three days?",
+    "sections": [
+      "api-reference/limits"
+    ]
+  },
+  {
+    "id": "Q-082",
+    "question": "The Standard tier keeps delivery logs for a month, right?",
+    "sections": [
+      "data-retention-and-privacy/retention-by-plan-tier"
+    ]
+  },
+  {
+    "id": "Q-084",
+    "question": "How do I move our existing workspace from us-east to eu-central?",
+    "sections": [
+      "regions-and-slos/choosing-a-region"
+    ]
+  },
+  {
+    "id": "Q-085",
+    "question": "How long are delivery logs kept on the Enterprise tier?",
+    "sections": []
+  },
+  {
+    "id": "Q-086",
+    "question": "What is the longest pause between two attempts to deliver an event to a webhook?",
+    "sections": []
+  },
+  {
+    "id": "Q-087",
+    "question": "How many destinations does one page of GET /v1/destinations return at most?",
+    "sections": []
+  },
+  {
+    "id": "Q-088",
+    "question": "Which role must a member have to request the deletion of data?",
+    "sections": []
+  },
+  {
+    "id": "Q-090",
+    "question": "Our workspace is in Singapore and we are on the Enterprise tier. Which monthly availability target applies to us?",
+    "sections": [
+      "regions-and-slos/regions-and-availability-targets"
+    ]
+  },
+  {
+    "id": "Q-091",
+    "question": "We are on the Standard tier. For how long can I still find out who changed a route?",
+    "sections": [
+      "data-retention-and-privacy/retention-by-plan-tier"
+    ]
+  },
+  {
+    "id": "Q-092",
+    "question": "Can I send 700 events in one batch request?",
+    "sections": [
+      "api-reference/limits"
+    ]
+  },
+  {
+    "id": "Q-094",
+    "question": "We run Relay version 2.5. Is it still supported?",
+    "sections": [
+      "deployment-ferrycast-relay/upgrades"
+    ]
+  },
+  {
+    "id": "Q-096",
+    "question": "Which came first, the eu-central region or the batch endpoint, and in which releases?",
+    "sections": [
+      "release-notes/platform-releases"
+    ]
+  },
+  {
+    "id": "Q-097",
+    "question": "We asked for the deletion of a user's data 20 days ago. Is the deletion finished, and is the data gone from the backups?",
+    "sections": [
+      "data-retention-and-privacy/deletion"
+    ]
+  },
+  {
+    "id": "Q-098",
+    "question": "I invited a colleague on Monday, and the link did not work on Friday. Why?",
+    "sections": [
+      "onboarding/start-a-trial"
+    ]
+  },
+  {
+    "id": "Q-099",
+    "question": "How can my program see how many calls it has left before it is told to slow down?",
+    "sections": [
+      "runbook-throttling-and-quota-exhaustion/read-the-rate-limit-headers"
+    ]
   }
 ]

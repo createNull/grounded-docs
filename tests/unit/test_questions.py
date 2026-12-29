@@ -8,6 +8,7 @@ from pydantic import ValidationError
 
 from tools.corpus import quotas
 from tools.corpus.questions import (
+    HARD_TYPES,
     QUESTIONS_PATH,
     TYPES,
     Question,
@@ -87,7 +88,9 @@ def test_committed_set_has_no_problems(qset: QuestionSet, registry: Registry) ->
 
 
 def test_ids_are_sequential(qset: QuestionSet) -> None:
-    assert [q.id for q in qset.questions] == [f"Q-{n:03d}" for n in range(1, 81)]
+    assert [q.id for q in qset.questions] == [
+        f"Q-{n:03d}" for n in range(1, quotas.QUESTIONS_TOTAL + 1)
+    ]
 
 
 def test_texts_are_unique(qset: QuestionSet) -> None:
@@ -212,7 +215,13 @@ def test_holdout_is_stratified_by_type(qset: QuestionSet) -> None:
     for qtype in TYPES:
         total = sum(q.type == qtype for q in qset.questions)
         assert held[qtype] == round(quotas.HOLDOUT_SHARE * total), qtype
-    assert sum(held.values()) == 16
+    assert sum(held.values()) == 21
+
+
+def test_the_hard_types_leave_the_holdout_of_the_others_as_it_was(qset: QuestionSet) -> None:
+    others = [q for q in qset.questions if q.type not in HARD_TYPES]
+    assert len(others) == 80
+    assert select_holdout(others) == {q.id for q in others if q.holdout}
 
 
 def test_holdout_flags_equal_select_holdout(qset: QuestionSet) -> None:
@@ -301,6 +310,71 @@ def test_multi_hop_in_one_section(registry: Registry) -> None:
         )
     )
     assert any("2 sections" in p for p in problems(bad, registry))
+
+
+def _near(**overrides: Any) -> dict[str, Any]:
+    base = _q(
+        type="near_miss",
+        gold_fact_ids=[],
+        gold_values=[],
+        gold_sections=[],
+        expected_status="not_in_docs",
+        near_fact_id="F-035",
+    )
+    base.update(overrides)
+    return base
+
+
+def test_near_miss_names_its_near_fact(registry: Registry) -> None:
+    assert problems(_set(_near()), registry) == []
+    with pytest.raises(ValidationError, match="near_fact_id"):
+        _set(_near(near_fact_id=None))
+    with pytest.raises(ValidationError, match="near_fact_id"):
+        _set(_q(near_fact_id="F-035"))
+
+
+# Unknown, one side of a contradiction, an injection, only in v1, only in v2.
+@pytest.mark.parametrize("fact_id", ["F-999", "F-006", "F-042", "F-045", "F-101"])
+def test_near_fact_must_be_a_plain_fact_of_both_versions(registry: Registry, fact_id: str) -> None:
+    assert any("near_fact_id" in p for p in problems(_set(_near(near_fact_id=fact_id)), registry))
+
+
+def test_near_miss_has_no_answer(registry: Registry) -> None:
+    answered = _near(expected_status="answered")
+    assert any("status must be not_in_docs" in p for p in problems(_set(answered), registry))
+    gold = {k: _q()[k] for k in ("gold_fact_ids", "gold_values", "gold_sections")}
+    assert any("no gold facts" in p for p in problems(_set(_near(**gold)), registry))
+
+
+@pytest.mark.parametrize("qtype", ["single_hop", "false_premise", "condition", "other_words"])
+def test_types_with_one_fact(registry: Registry, qtype: str) -> None:
+    assert problems(_set(_q(type=qtype)), registry) == []
+    two = _q(type=qtype, gold_fact_ids=["F-035", "F-036"], gold_values=_values("F-035", "F-036"))
+    assert problems(_set(two), registry) == [f"Q-001: {qtype} needs exactly one plain fact"]
+    abstains = _q(type=qtype, expected_status="not_in_docs")
+    assert any("status must be answered" in p for p in problems(_set(abstains), registry))
+
+
+def test_comparison_needs_two_facts_but_not_two_sections(registry: Registry) -> None:
+    two = _q(
+        type="comparison",
+        gold_fact_ids=["F-035", "F-036"],
+        gold_values=_values("F-035", "F-036"),
+    )
+    assert problems(_set(two), registry) == []
+    assert problems(_set(_q(type="comparison")), registry) == [
+        "Q-001: comparison needs 2-3 plain facts"
+    ]
+
+
+@pytest.mark.parametrize("qtype", ["multi_hop", "comparison"])
+@pytest.mark.parametrize("changed", ["F-045", "F-101"])  # only in v1, only in v2
+def test_types_with_several_facts_need_both_versions(
+    registry: Registry, qtype: str, changed: str
+) -> None:
+    gold = ["F-035", changed]
+    bad = _set(_q(type=qtype, gold_fact_ids=gold, gold_values=_values(*gold)))
+    assert any("must not use removed or added facts" in p for p in problems(bad, registry))
 
 
 def test_missing_gap_is_a_coverage_problem(qset: QuestionSet, registry: Registry) -> None:

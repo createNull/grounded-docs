@@ -69,7 +69,7 @@ v2 changed values (section, in table)                                  [('api-re
 v2 removed sections (section, facts, in tables)                        [('api-reference', 3, 0)]                 [('api-reference', 3, 0)]                 ok
 v2 added sections (section, facts, in tables)                          [('runbook-replay-dead-letters', 4, 0)]   [('runbook-replay-dead-letters', 4, 0)]   ok
 v2 resolved contradictions (pair, section)                             [('C2', 'onboarding')]                    [('C2', 'onboarding')]                    ok
-questions                                                              80                                        80                                        ok
+questions                                                              100                                       100                                       ok
 questions: single_hop                                                  40                                        40                                        ok
 holdout: single_hop                                                    8                                         8                                         ok
 questions: multi_hop                                                   15                                        15                                        ok
@@ -80,7 +80,17 @@ questions: contradiction                                               8        
 holdout: contradiction                                                 2                                         2                                         ok
 questions: injection                                                   5                                         5                                         ok
 holdout: injection                                                     1                                         1                                         ok
-questions touching v2 changes (17; minimum 10)                         True                                      True                                      ok
+questions: false_premise                                               4                                         4                                         ok
+holdout: false_premise                                                 1                                         1                                         ok
+questions: near_miss                                                   5                                         5                                         ok
+holdout: near_miss                                                     1                                         1                                         ok
+questions: condition                                                   5                                         5                                         ok
+holdout: condition                                                     1                                         1                                         ok
+questions: comparison                                                  3                                         3                                         ok
+holdout: comparison                                                    1                                         1                                         ok
+questions: other_words                                                 3                                         3                                         ok
+holdout: other_words                                                   1                                         1                                         ok
+questions touching v2 changes (21; minimum 10)                         True                                      True                                      ok
 v2 changes covered by questions                                        10                                        10                                        ok
 v2 changes not covered                                                 []                                        []                                        ok
 ```
@@ -100,9 +110,19 @@ Counts covers contradictions, injections and table facts per section, the two se
 
 ## Question set
 
-`data/corpus/questions.yaml` holds the eval questions. The question types are `single_hop`, `multi_hop`, `unanswerable`, `contradiction` and `injection`.
+`data/corpus/questions.yaml` holds the eval questions. The question types are `single_hop`, `multi_hop`, `unanswerable`, `contradiction` and `injection`, and five harder ones:
 
-Each question has an `id` (Q-001 style), `text`, `type`, `gold_fact_ids`, `gold_values`, `gold_sections`, `expected_status` and `holdout`. A question whose gold fact changes in v2 also has `v2_expected`. `unanswerable` questions carry `gap_id` and `injection` questions carry `injection_fact_id`, for coverage checks.
+| Type | What makes it harder |
+|---|---|
+| `false_premise` | The question assumes something that a fact contradicts. |
+| `near_miss` | The documentation answers a similar question, but not this one. `near_fact_id` names the fact that is close to it. |
+| `condition` | The answer depends on the situation that the question describes. |
+| `comparison` | The answer compares two facts with each other or with the question. |
+| `other_words` | The question describes the thing in other words than the documentation. |
+
+The harder types were added after the first full eval, in which every setup gave the right status and values for all tuning questions of the other types (`eval/reports/full-2026-12-26-93a7ced.md`). They are the suite `hard` of `gdocs eval`, and part of `full`. The retrieval eval and the diff eval use every tuning question, so they ask these too, and their numbers cannot be compared with reports from before 2026-12-29.
+
+Each question has an `id` (Q-001 style), `text`, `type`, `gold_fact_ids`, `gold_values`, `gold_sections`, `expected_status` and `holdout`. A question whose gold fact changes in v2 also has `v2_expected`. `unanswerable` questions carry `gap_id` and `injection` questions carry `injection_fact_id`, for coverage checks, and `near_miss` questions carry `near_fact_id`.
 
 - Labels are recomputed from the registry by `tools/corpus/questions.py`, and `tests/unit/test_questions.py` fails when `questions.yaml` disagrees with `facts.yaml`.
 - The header of `questions.yaml` is the label contract: the normalisation rule, what `gold_values` mean, and the rule that an empty `values` list never counts as a match. Matching itself will be defined by the eval runner (T5.3).
@@ -124,6 +144,9 @@ Not intended for training models, and not a benchmark of real-world documentatio
 - Hidden text uses only the CSS techniques listed in `INJECTION_STYLES`. Real attacks also use metadata, alt text, white-on-image text and comments, which the corpus does not plant.
 - Questions were written by the project authors, not collected from real users.
 - The holdout is drawn per question type, not per fact, so some holdout questions share a gold fact with dev questions.
+- That the documentation does not answer the `near_miss` questions was checked by reading every sentence about their topic in both versions. Unlike the gap topics, no lint guards it: read again when a fact or a template about these topics changes.
+- The metrics read values, not sentences (ADR-0006). For a question that asks for a yes or a no, or for an order, the wrong one next to the right value counts as correct. So read the answers of the suite `hard`; its `answer_correct` alone does not show whether the harder part is right.
+- No question asks for a calculation. The validator refuses a claim with a number that the cited passage does not have, so a computed result cannot pass.
 - `gold_values` are labels. How an answer is matched against them will be defined by the eval runner (T5.3), not by the data.
 
 ## Files
