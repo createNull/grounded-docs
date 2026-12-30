@@ -16,5 +16,27 @@ services:
       timeout: 3s
       retries: 30
 
+  api:
+    build: .
+    env_file: .env
+    environment:
+      # The names and ports inside the containers' network, not those of the host.
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      # Ollama runs on the host. Docker Desktop resolves this name.
+      OLLAMA_HOST: http://host.docker.internal:11434
+    ports:
+      # Only this machine: the endpoint has no authentication.
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
 volumes:
   pgdata:

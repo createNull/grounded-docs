@@ -1,0 +1,6 @@
+# An allow-list: `.env` and the local files never reach the build.
+*
+!pyproject.toml
+!uv.lock
+!src
+**/__pycache__

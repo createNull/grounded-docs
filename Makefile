@@ -25,7 +25,7 @@ arch:
 	uv run pytest tests/architecture
 
 up:
-	docker compose up -d --wait
+	docker compose up -d --wait db
 
 down:
 	docker compose down

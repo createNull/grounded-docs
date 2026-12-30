@@ -20,6 +20,7 @@ The task list lives in `PLAN.md` (local only, not committed). Start every sessio
 | `uv run gdocs index --version v1` | Chunk an ingested version and embed the chunks (needs Ollama and `ollama pull nomic-embed-text:v1.5`) |
 | `uv run gdocs search "QUERY" --version v1` | Print the chunks of an indexed version that match a query best (needs Ollama, except with `--mode keyword`) |
 | `uv run gdocs ask "QUESTION" --version v1` | Answer a question from an indexed version, with checked claims and citations (needs Ollama and the agent and validator models of `docs/adr/0004-local-models.md`; `--model NAME` takes another agent) |
+| `docker compose up --build api` | Serve `POST /ask` and `GET /healthz` on 127.0.0.1:8000 (needs v1 or v2 ingested and indexed, and what `ask` needs) |
 | `uv run gdocs diff --from v1 --to v2` | Print which sections differ between two stored versions; `--questions FILE` also answers those questions from both and prints which answers differ (needs what `ask` needs) |
 | `make corpus` | Rebuild the synthetic corpus PDFs (dev only) |
 | `uv run gdocs eval data/corpus/eval-cases.json --out PATH` | Ask a suite (`--suite smoke`, `hard` or `full`), check each answer against the facts and write one record each (needs v1, for `hard` and `full` also v2, ingested and indexed, and what `ask` needs); `--holdout` is for a release only |
@@ -39,7 +40,7 @@ Enforced by import-linter and `tests/architecture/`. Do not weaken these to make
 4. `domain` imports nothing else from the package.
 5. `api` and `cli` are entry points; nothing imports them.
 
-Package map: `domain/` (typed models) · `ingest/` (PDF to sections, no LLM) · `store/` (Postgres) · `retrieval/` (chunkers, embedder, search) · `llm/` (provider interface, BudgetGuard, `adapters/`) · `agent/` (loop, tools, `prompts/`) · `validate/` (claim checks) · `diffing/` (version diff) · `evals/` (runner, metrics, reports) · `api/` · `cli.py`. Dev-only corpus tooling lives in `tools/corpus/`.
+Package map: `domain/` (typed models) · `ingest/` (PDF to sections, no LLM) · `store/` (Postgres) · `retrieval/` (chunkers, embedder, search) · `llm/` (provider interface, BudgetGuard, `adapters/`) · `agent/` (loop, tools, `prompts/`) · `validate/` (claim checks) · `diffing/` (version diff) · `evals/` (runner, metrics, reports) · `answering.py` (builds the agent from the settings, for `api` and `cli`) · `api/` · `cli.py`. Dev-only corpus tooling lives in `tools/corpus/`.
 
 ## Rules for every agent
 

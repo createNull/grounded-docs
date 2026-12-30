@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from grounded_docs import cli
+from grounded_docs import answering, cli
 from grounded_docs.agent.loop import AnswerError, QuestionError, VersionError
 from grounded_docs.cli import _answer_text, _shown, app
 from grounded_docs.diffing.answers import AnswerDiff
@@ -91,7 +91,7 @@ def test_a_provider_error_is_one_line_on_stderr(
     monkeypatch.chdir(tmp_path)  # away from the developer's `.env`
     monkeypatch.setattr(cli, "DatabaseSettings", lambda: None)
     monkeypatch.setattr(cli, "connect", lambda settings: nullcontext())
-    monkeypatch.setattr(cli, call, fail)
+    monkeypatch.setattr(answering if call == "answer_question" else cli, call, fail)
 
     result = CliRunner().invoke(app, args)
 
@@ -345,11 +345,12 @@ def ask_wiring(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
     seen["answer"] = answer
     monkeypatch.setattr(cli, "DatabaseSettings", lambda: None)
     monkeypatch.setattr(cli, "connect", lambda settings: nullcontext())
-    monkeypatch.setattr(cli, "OllamaProvider", make_provider)
+    monkeypatch.setattr(answering, "OllamaProvider", make_provider)
     monkeypatch.setattr(cli, "OllamaEmbedder", make_embedder)
-    monkeypatch.setattr(cli, "DocumentTools", FakeTools)
-    monkeypatch.setattr(cli, "Budget", RecordingBudget)
-    monkeypatch.setattr(cli, "answer_question", lambda *a, **k: seen["answer"](*a, **k))
+    monkeypatch.setattr(answering, "OllamaEmbedder", make_embedder)
+    monkeypatch.setattr(answering, "DocumentTools", FakeTools)
+    monkeypatch.setattr(answering, "Budget", RecordingBudget)
+    monkeypatch.setattr(answering, "answer_question", lambda *a, **k: seen["answer"](*a, **k))
     return seen
 
 
@@ -432,7 +433,7 @@ def test_the_validator_gets_its_model_its_prompt_and_the_budget_of_the_run(
         loaded.append(name)
         return "prompt"
 
-    monkeypatch.setattr(cli, "load_validator_prompt", load)
+    monkeypatch.setattr(answering, "load_validator_prompt", load)
 
     def answer(*args: object, validator: Validator, **kwargs: object) -> Answer:
         assert (validator.model_id, validator.prompt_name) == ("small-model", "validator.v7.md")
@@ -611,8 +612,9 @@ def test_diff_without_questions_uses_no_model(
     def refuse(*args: object, **kwargs: object) -> None:
         raise AssertionError("no model may be made")
 
-    monkeypatch.setattr(cli, "OllamaProvider", refuse)
+    monkeypatch.setattr(answering, "OllamaProvider", refuse)
     monkeypatch.setattr(cli, "OllamaEmbedder", refuse)
+    monkeypatch.setattr(answering, "OllamaEmbedder", refuse)
 
     result = _diff()
 
