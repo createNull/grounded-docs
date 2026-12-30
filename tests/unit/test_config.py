@@ -8,6 +8,7 @@ from grounded_docs.config import (
     BudgetSettings,
     DatabaseSettings,
     RetrievalSettings,
+    TraceSettings,
     ValidatorSettings,
 )
 
@@ -19,7 +20,7 @@ def clean_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     for name in ("USER", "PASSWORD", "DB", "HOST", "PORT"):
         monkeypatch.delenv(f"POSTGRES_{name}", raising=False)
     switches = ("AGENT_MODEL", "CHUNKER", "RETRIEVAL", "MAX_TOKENS", "MAX_SECONDS")
-    for name in (*switches, "VALIDATOR", "VALIDATOR_MODEL", "VALIDATOR_PROMPT"):
+    for name in (*switches, "VALIDATOR", "VALIDATOR_MODEL", "VALIDATOR_PROMPT", "TRACE_DIR"):
         monkeypatch.delenv(f"GDOCS_{name}", raising=False)
 
 
@@ -144,3 +145,16 @@ def test_only_a_validator_prompt_can_be_named(monkeypatch: pytest.MonkeyPatch, n
     monkeypatch.setenv("GDOCS_VALIDATOR_PROMPT", name)
     with pytest.raises(ValidationError):
         ValidatorSettings()
+
+
+def test_tracing_is_off_by_default_and_for_a_blank_value() -> None:
+    assert TraceSettings().trace_dir is None
+    write_env("GDOCS_TRACE_DIR=", "POSTGRES_USER=u")
+    assert TraceSettings().trace_dir is None
+
+
+def test_the_trace_folder_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    write_env("GDOCS_TRACE_DIR=file-traces")
+    assert TraceSettings().trace_dir == Path("file-traces")
+    monkeypatch.setenv("GDOCS_TRACE_DIR", "env-traces")
+    assert TraceSettings().trace_dir == Path("env-traces")

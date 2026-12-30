@@ -310,7 +310,7 @@ def test_search_of_a_version_that_is_not_indexed_is_a_usage_error(
 
 
 @pytest.fixture
-def agent_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+def agent_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Set and not only cleared, because the command also reads the developer's `.env`."""
     monkeypatch.setenv("GDOCS_AGENT_MODEL", "ask-test-model")
     monkeypatch.setenv("GDOCS_CHUNKER", "fixed")
@@ -320,6 +320,7 @@ def agent_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GDOCS_VALIDATOR", "off")
     monkeypatch.setenv("GDOCS_VALIDATOR_MODEL", "validator-test-model")
     monkeypatch.setenv("GDOCS_VALIDATOR_PROMPT", "validator.v1.md")
+    monkeypatch.setenv("GDOCS_TRACE_DIR", str(tmp_path / "traces"))
 
 
 def test_ask_answers_from_the_indexed_version(

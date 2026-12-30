@@ -2,6 +2,8 @@
 PLAN.md
 docs/journal.md
 .impeccable/
+# Traces of questions (GDOCS_TRACE_DIR): they hold questions and document text
+/traces/
 
 # Secrets
 .env

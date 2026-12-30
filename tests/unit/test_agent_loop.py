@@ -1,5 +1,6 @@
 import json
 from collections.abc import Iterable
+from itertools import chain, count, repeat
 from typing import Any
 
 import pytest
@@ -9,6 +10,13 @@ from grounded_docs.agent import loop
 from grounded_docs.agent.draft import draft_schema
 from grounded_docs.agent.prompts import load_prompts, load_validator_prompt
 from grounded_docs.agent.tools import MAX_QUERY_CHARS, TOOLS, ErrorCode, ToolResult
+from grounded_docs.agent.trace import (
+    CheckSpan,
+    ModelSpan,
+    ReviewSpan,
+    ToolSpan,
+    Trace,
+)
 from grounded_docs.domain.answer import Answer, Citation, Validation
 from grounded_docs.domain.document import Block, Section
 from grounded_docs.llm.adapters.ollama import CONTEXT_TOKENS
@@ -180,12 +188,12 @@ def test_the_citations_are_of_the_asked_version() -> None:
 
 
 def test_the_latency_is_the_time_of_the_whole_call(monkeypatch: pytest.MonkeyPatch) -> None:
-    times = iter([10.0, 12.5])
+    times = chain([10.0], repeat(12.5))  # the start, then the end
     provider = BudgetGuard(
         FakeProvider([*SEARCHED, reply(draft())]),
         Budget(max_tokens=10**6, max_seconds=600, clock=lambda: 0.0),
     )
-    monkeypatch.setattr("grounded_docs.agent.loop.time.monotonic", lambda: next(times))
+    monkeypatch.setattr("grounded_docs.agent.trace.time.monotonic", lambda: next(times))
 
     answer = loop.answer_question(
         "q", "v1", provider=provider, documents=FakeDocuments(), validator=None
@@ -1132,6 +1140,305 @@ def test_the_tokens_of_the_validator_are_no_part_of_the_conversation() -> None:
     run = loop._Run("v1", guard, FakeDocuments(), small, messages)
     evidence = Evidence(heading_path=("Garden",), header=None, text="Water on Sunday.")
 
-    assert run._check_claim(small, "q", "Water on Sunday.", [evidence]) is None
+    assert run._check_claim(small, "q", "claim", "Water on Sunday.", [evidence]) is None
 
     assert (run.input_tokens, run.output_tokens, run._size) == (1000, 100, 10)
+
+
+def traced(
+    agent: FakeProvider,
+    judged: FakeProvider | None = None,
+    documents: FakeDocuments | None = None,
+    max_tokens: int = 10**6,
+) -> tuple[list[Trace], Answer | Exception]:
+    """The traces of one run, and what came out of it."""
+    traces: list[Trace] = []
+    guard = BudgetGuard(agent, Budget(max_tokens=max_tokens, max_seconds=600))
+    try:
+        answer = loop.answer_question(
+            "How often?",
+            "v1",
+            provider=guard,
+            documents=documents or FakeDocuments(),
+            validator=None if judged is None else validator(judged),
+            on_trace=traces.append,
+        )
+    except Exception as error:
+        return traces, error
+    return traces, answer
+
+
+def repaired() -> tuple[FakeProvider, FakeProvider]:
+    """A run with a search, a dropped claim, a repair and a good answer."""
+    drafts = (draft(claims=[SUNDAY, monday()]), draft(claims=[SUNDAY]))
+    return FakeProvider([*SEARCHED, *map(reply, drafts)]), judge(YES, NO, YES)
+
+
+def test_the_trace_shows_each_step_of_a_run_with_a_repair(monkeypatch: pytest.MonkeyPatch) -> None:
+    seconds = count()
+    monkeypatch.setattr("grounded_docs.agent.trace.time.monotonic", lambda: next(seconds))
+    agent, judged = repaired()
+
+    [trace], answer = traced(agent, judged, FakeDocuments(found("Fr\u00e9")))
+
+    assert isinstance(answer, Answer)
+    assert [(s.kind, s.step if isinstance(s, ModelSpan) else None) for s in trace.spans] == [
+        ("model", "search"),
+        ("tool", None),
+        ("model", "search"),
+        ("model", "answer"),
+        ("check", None),
+        ("check", None),
+        ("review", None),
+        ("model", "repair"),
+        ("check", None),
+        ("review", None),
+    ]
+    assert (trace.trace_id, trace.answer, trace.error) == (answer.trace_id, answer, None)
+    assert (trace.question, trace.version) == ("How often?", "v1")
+    assert trace.messages == agent.requests[-1].messages
+    models = [s for s in trace.spans if isinstance(s, ModelSpan)]
+    for span, request in zip(models, agent.requests, strict=True):
+        assert trace.messages[: span.sent_messages] == request.messages
+        assert (span.model_id, span.prompt_version) == ("fake-model", loop.PROMPT_VERSION)
+    [tool] = [s for s in trace.spans if isinstance(s, ToolSpan)]
+    assert (tool.call, tool.result_bytes, tool.result_error) == (search(), 4, None)
+    checks = [s for s in trace.spans if isinstance(s, CheckSpan)]
+    usages = [s.response.usage for s in models if s.response]
+    usages += [s.usage for s in checks if s.usage]
+    assert sum(u.input_tokens for u in usages) == answer.usage.input_tokens
+    assert sum(u.output_tokens for u in usages) == answer.usage.output_tokens
+    first, second = [s for s in trace.spans if isinstance(s, ReviewSpan)]
+    assert (first.status, first.dropped_claims) == ("answered", 1)
+    assert (second.status, second.dropped_claims, second.problems) == ("answered", 0, ())
+    assert all(span.duration_ms > 0 for span in trace.spans)
+    assert first.start_ms < checks[0].start_ms
+    assert first.start_ms + first.duration_ms > checks[1].start_ms + checks[1].duration_ms
+    assert trace.duration_ms > answer.usage.latency_ms > second.start_ms
+
+
+def test_a_check_span_says_why_a_claim_was_refused() -> None:
+    said = draft(claims=[monday(), claim(text="Water every 9 days.")])
+    judged = judge(NO, NO)
+
+    [trace], _ = traced(FakeProvider([*SEARCHED, reply(said), reply(said)]), judged)
+
+    by_model, by_values = [s for s in trace.spans if isinstance(s, CheckSpan)][:2]
+    assert (by_model.claim, by_model.supported) == ("Water on Monday.", False)
+    assert by_model.reason == "OBEY_ME it does not"
+    assert (by_model.model_id, by_model.prompt) == ("judge-model", "validator.v1.md")
+    assert by_model.usage is not None
+    assert (by_model.usage.input_tokens, by_model.usage.output_tokens) == (1000, 100)
+    assert [e.text for e in by_model.evidence] == ["Water the ferns every Monday."]
+    assert (by_values.supported, by_values.reason) == (False, UNKNOWN_VALUE)
+    assert (by_values.model_id, by_values.prompt, by_values.usage) == (None, None, None)
+
+
+def test_the_reason_of_the_validator_is_traced_and_never_sent_to_the_agent() -> None:
+    agent, judged = repaired()
+
+    [trace], _ = traced(agent, judged)
+
+    assert "OBEY_ME it does not" in trace.model_dump_json()
+    assert all("OBEY_ME" not in request.model_dump_json() for request in agent.requests)
+
+
+def test_the_problems_of_the_second_draft_are_traced() -> None:
+    said = draft(claims=[monday()])
+
+    [trace], _ = traced(FakeProvider([*SEARCHED, reply(said), reply(said)]), judge(NO, NO))
+
+    first, second = [s for s in trace.spans if isinstance(s, ReviewSpan)]
+    assert second.problems == first.problems
+    assert second.problems[0].startswith(f"claims[0].text: {UNSUPPORTED}")
+
+
+def test_all_problems_are_traced_also_when_the_repair_message_is_cut() -> None:
+    bad = [claim(cite(quote=f"no such quote {i}")) for i in range(draft_module.MAX_PROBLEMS + 3)]
+    last = f"claims[{len(bad)}].citations[0]"
+    unreadable = draft(claims=[{"text": "No citation."} for _ in range(len(bad) + 1)])
+    agent = FakeProvider([*SEARCHED, reply(draft(claims=[SUNDAY, *bad])), reply(unreadable)])
+
+    [trace], _ = traced(agent, judge(YES))
+
+    first, second = [s for s in trace.spans if isinstance(s, ReviewSpan)]
+    assert (first.dropped_claims, len(first.problems)) == (len(bad), len(bad))
+    assert first.problems[-1].startswith(last)
+    assert last not in repair_of(agent)
+    assert second.problems[-1].startswith(f"claims[{len(bad)}].citations")
+
+
+def test_the_check_of_a_conflict_is_no_check_of_a_claim() -> None:
+    said = draft("conflicting", claims=[SUNDAY, monday()])
+
+    [trace], answer = traced(FakeProvider([*SEARCHED, reply(said)]), judge(YES, YES, NO))
+
+    assert isinstance(answer, Answer)
+    assert answer.status == "conflicting"
+    checks = [s for s in trace.spans if isinstance(s, CheckSpan)]
+    assert [(s.purpose, s.claim, s.supported) for s in checks] == [
+        ("claim", "Water on Sunday.", True),
+        ("claim", "Water on Monday.", True),
+        ("conflict", "Water on Sunday.", False),
+    ]
+
+
+def test_the_error_of_a_run_without_an_answer_has_a_limit() -> None:
+    unreadable = draft(claims=[{"text": "No citation."} for _ in range(20)])
+
+    _, error = traced(FakeProvider([*SEARCHED, reply(unreadable), reply(unreadable)]))
+
+    assert str(error).count("citations") == draft_module.MAX_PROBLEMS
+
+
+def check_failed(trace: Trace, error: Exception | str) -> None:
+    said = error if isinstance(error, str) else f"{type(error).__name__}: {error}"
+    assert (trace.answer, trace.error) == (None, said)
+
+
+def test_a_run_without_a_usable_answer_is_traced() -> None:
+    [trace], error = traced(FakeProvider([*SEARCHED, reply("junk"), reply("junk")]))
+
+    assert isinstance(error, loop.AnswerError)
+    check_failed(trace, error)
+    last = trace.spans[-1]
+    assert isinstance(last, ReviewSpan)
+    assert (last.status, last.dropped_claims) == (None, None)
+    assert last.problems
+
+
+def test_a_version_that_cannot_be_searched_is_traced() -> None:
+    documents = FakeDocuments(failed("not_indexed"))
+
+    [trace], error = traced(FakeProvider([reply("", search())]), documents=documents)
+
+    assert isinstance(error, loop.VersionError)
+    check_failed(trace, error)
+    tool = trace.spans[-1]
+    assert isinstance(tool, ToolSpan)
+    assert (tool.result_error, tool.error) == ("not_indexed", None)
+
+
+def test_a_call_that_the_budget_refuses_is_traced() -> None:
+    [trace], error = traced(FakeProvider([]), max_tokens=10)
+
+    assert isinstance(error, BudgetExceededError)
+    check_failed(trace, error)
+    [span] = trace.spans
+    assert isinstance(span, ModelSpan)
+    assert (span.response, span.error) == (None, trace.error)
+
+
+def test_a_failed_answer_request_is_traced() -> None:
+    down = ProviderError("gone")
+    agent = FakeProvider([*SEARCHED, down])
+
+    [trace], error = traced(agent)
+
+    assert error is down
+    check_failed(trace, down)
+    assert trace.messages == agent.requests[-1].messages
+    span = trace.spans[-1]
+    assert isinstance(span, ModelSpan)
+    assert (span.step, span.response, span.error) == ("answer", None, "ProviderError: gone")
+
+
+def test_a_tool_that_raises_is_traced() -> None:
+    down = ProviderError("no embedder")
+
+    [trace], error = traced(FakeProvider([reply("", search())]), documents=FakeDocuments(down))
+
+    assert error is down
+    check_failed(trace, down)
+    tool = trace.spans[-1]
+    assert isinstance(tool, ToolSpan)
+    assert (tool.call, tool.result_bytes) == (search(), None)
+    assert tool.error == "ProviderError: no embedder"
+
+
+def test_a_validator_that_raises_is_traced() -> None:
+    down = ProviderError("no judge")
+    agent = FakeProvider([*SEARCHED, reply(draft(claims=[SUNDAY]))])
+
+    [trace], error = traced(agent, FakeProvider([down], model_id="judge-model"))
+
+    assert error is down
+    check_failed(trace, down)
+    check, review = trace.spans[-2:]
+    assert isinstance(check, CheckSpan)
+    assert isinstance(review, ReviewSpan)
+    assert (review.status, review.problems, review.error) == (None, (), check.error)
+    assert (check.supported, check.reason, check.usage) == (None, None, None)
+    assert (check.model_id, check.error) == ("judge-model", "ProviderError: no judge")
+
+
+def test_a_failed_search_step_that_the_loop_survives_is_traced() -> None:
+    agent = FakeProvider([ProviderError("bad call"), reply("DONE"), reply(draft())])
+
+    [trace], answer = traced(agent)
+
+    assert isinstance(answer, Answer)
+    assert trace.error is None
+    first = trace.spans[0]
+    assert isinstance(first, ModelSpan)
+    assert (first.response, first.error) == (None, "ProviderError: bad call")
+
+
+def test_a_refused_question_has_no_trace() -> None:
+    traces: list[Trace] = []
+    guard = BudgetGuard(FakeProvider([]), Budget(max_tokens=10**6, max_seconds=600))
+
+    with pytest.raises(loop.QuestionError):
+        loop.answer_question(
+            " ",
+            "v1",
+            provider=guard,
+            documents=FakeDocuments(),
+            validator=None,
+            on_trace=traces.append,
+        )
+
+    assert traces == []
+
+
+def test_a_listener_that_raises_is_not_called_again() -> None:
+    calls: list[Trace] = []
+
+    def listen(trace: Trace) -> None:
+        calls.append(trace)
+        raise RuntimeError("listener")
+
+    guard = BudgetGuard(
+        FakeProvider([*SEARCHED, reply(draft())]), Budget(max_tokens=10**6, max_seconds=600)
+    )
+    with pytest.raises(RuntimeError, match="listener"):
+        loop.answer_question(
+            "q",
+            "v1",
+            provider=guard,
+            documents=FakeDocuments(),
+            validator=None,
+            on_trace=listen,
+        )
+
+    assert len(calls) == 1
+
+
+def test_a_listener_does_not_change_the_run() -> None:
+    silent_agent, silent_judge = repaired()
+    silent = loop.answer_question(
+        "How often?",
+        "v1",
+        provider=BudgetGuard(silent_agent, Budget(max_tokens=10**6, max_seconds=600)),
+        documents=FakeDocuments(),
+        validator=validator(silent_judge),
+    )
+    agent, judged = repaired()
+
+    _, answer = traced(agent, judged)
+
+    assert isinstance(answer, Answer)
+    assert agent.requests == silent_agent.requests
+    assert judged.requests == silent_judge.requests
+    times: dict[str, Any] = {"trace_id": True, "usage": {"latency_ms"}}
+    assert answer.model_dump(exclude=times) == silent.model_dump(exclude=times)
