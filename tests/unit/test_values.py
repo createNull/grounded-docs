@@ -8,6 +8,8 @@ def evidence(text: str, header: str | None = None, heading: str = "Garden") -> E
     return Evidence(heading_path=(heading,), header=header, text=text)
 
 
+NO_QUESTION = ""
+
 KNOWN = [
     # numbers
     ("It holds 300 bulbs.", "The box holds 300 bulbs."),
@@ -158,31 +160,97 @@ UNKNOWN = [
 
 @pytest.mark.parametrize(("claim", "text"), KNOWN)
 def test_what_the_evidence_has_is_not_unknown(claim: str, text: str) -> None:
-    assert not has_unknown_value(claim, [evidence(text)])
+    assert not has_unknown_value(claim, [evidence(text)], NO_QUESTION)
 
 
 @pytest.mark.parametrize(("claim", "text"), UNKNOWN)
 def test_what_the_evidence_does_not_have_is_unknown(claim: str, text: str) -> None:
-    assert has_unknown_value(claim, [evidence(text)])
+    assert has_unknown_value(claim, [evidence(text)], NO_QUESTION)
 
 
 def test_the_header_and_the_heading_give_no_numbers() -> None:
-    assert has_unknown_value("It is 30.", [evidence("Hall", header="Lamp | 30")])
-    assert has_unknown_value("It is 30.", [evidence("Hall", heading="Part 30")])
+    assert has_unknown_value("It is 30.", [evidence("Hall", header="Lamp | 30")], NO_QUESTION)
+    assert has_unknown_value("It is 30.", [evidence("Hall", heading="Part 30")], NO_QUESTION)
+    row = evidence("The oldest is 2.4.", header="Lamp | 2.5")
+    assert has_unknown_value("2.5 fits, as 2.4 is the oldest.", [row], NO_QUESTION)
 
 
 def test_the_header_names_units_and_months() -> None:
     row = evidence("Hall | 30", header="Lamp | Seconds | April")
-    assert not has_unknown_value("The hall waits 30 seconds.", [row])
-    assert not has_unknown_value("The hall counts per second.", [row])
-    assert not has_unknown_value("The hall has April 30.", [row])
+    assert not has_unknown_value("The hall waits 30 seconds.", [row], NO_QUESTION)
+    assert not has_unknown_value("The hall counts per second.", [row], NO_QUESTION)
+    assert not has_unknown_value("The hall has April 30.", [row], NO_QUESTION)
 
 
 def test_each_value_can_come_from_another_evidence() -> None:
     both = [evidence("Wait 3 days."), evidence("Wait 5 hours.")]
-    assert not has_unknown_value("Wait 3 days and 5 hours.", both)
+    assert not has_unknown_value("Wait 3 days and 5 hours.", both, NO_QUESTION)
 
 
 def test_a_number_and_its_unit_come_from_one_evidence() -> None:
     split = [evidence("Lamp 30."), evidence("Wait some days.")]
-    assert has_unknown_value("Wait 30 days.", split)
+    assert has_unknown_value("Wait 30 days.", split, NO_QUESTION)
+
+
+# claim, evidence, question
+REPEATED = [
+    ("Lamp 2.5 fits, as 2.4 is the oldest.", "The oldest lamp is 2.4.", "Does lamp 2.5 fit?"),
+    ("No, 700 bulbs are over 500.", "It holds 500 bulbs.", "Can it hold 700 bulbs?"),
+    ("20 days are over, and it takes 14 days.", "It takes 14 days.", "I asked 20 days ago. Ready?"),
+    ("Not three days: it waits 24 hours.", "Wait 24 hours.", "Can I wait 3 days?"),
+    ("Not 3 days: it waits 24 hours.", "Wait 24 hours.", "Can I wait three days?"),
+    ("Not 1 week: it waits 24 hours.", "Wait 24 hours.", "Does it wait a week?"),
+    ("Not 24 days: it waits 24 hours.", "Wait 24 hours.", "Does it wait 24 days?"),
+    ("No, 10,000 bulbs are over 500.", "It holds 500 bulbs.", "Can it hold 10000 bulbs?"),
+    ("Made on 2031-04-05, it lasts 9 days.", "It lasts 9 days.", "I made it on 5 April 2031."),
+    ("Lamp v2.5 fits: the oldest is v2.4.", "The oldest lamp is 2.4.", "Does lamp 2.5 fit?"),
+    ("700 bulbs are outside of 1-500.", "It holds 1 to 500 bulbs.", "Can it hold 700 bulbs?"),
+    ("700/500 is too much.", "It holds 500 bulbs.", "Can it hold 700 bulbs?"),
+    ("500/700 bulbs fit.", "It holds 500 bulbs.", "Can it hold 700 bulbs?"),
+    ("No:\n-500 bulbs fit\n-700 do not", "It holds 500 bulbs.", "Can it hold 700 bulbs?"),
+    ("Not 2 hours: it waits 1 hour.", "Wait an hour.", "Does it wait 2 hours?"),
+    ("As 2.4 is the oldest of /v1/x, 2.5 fits.", "Of /v1/x, 2.4 is oldest.", "Does 2.5 fit?"),
+]
+
+NOT_ONLY_REPEATED = [
+    # nothing in the claim comes from the evidence
+    ("It lasts 30 days.", "It lasts 7 days.", "Does it last 30 days?"),
+    ("It lasts 30 days.", "It lasts.", "Does it last 30 days?"),
+    ("Not 30 days.", "It lasts 7 days.", "Does it last 30 days?"),
+    # or only what the question has too
+    ("It lasts 30 days in 3 rooms.", "There are 3 rooms.", "Does it last 30 days in 3 rooms?"),
+    # a third number
+    ("2.5 fits, as 2.4 to 2.9 fit.", "The oldest lamp is 2.4.", "Does lamp 2.5 fit?"),
+    # another unit than in the question
+    ("700 hours are over 500.", "It holds 500 bulbs.", "Can it hold 700 bulbs?"),
+    ("700 days are over 500.", "It holds 500 bulbs.", "Can it hold 700 bulbs for some days?"),
+    # the number of a name says nothing
+    ("GET /v2/lamps gives 100 lamps.", "Call GET /v2/lamps.", "Do I get 100 lamps?"),
+    ("GET /2/lamps gives 100 lamps.", "Call GET /2/lamps.", "Do I get 100 lamps?"),
+    ("The v2 path gives 100 lamps.", "Call GET /v2/lamps.", "Do I get 100 lamps?"),
+    ("Hall a-2 has 100 lamps.", "Hall a-2 has lamps.", "Are there 100 lamps?"),
+    ("A 5xx stops 100 lamps.", "A 5xx stops lamps.", "Does it stop 100 lamps?"),
+    # nor does a 1 that can be a list number or the article "one"
+    ("1. It holds 700 bulbs.", "It holds bulbs in one box.", "Can it hold 700 bulbs?"),
+    # the evidence has the number, and the question gives it another rate or month
+    ("It allows 600 per 10 minutes.", "It allows 600 per minute.", "How many per 10 minutes?"),
+    ("It allows 600/10 minutes.", "It allows 600/minute.", "How many in 10 minutes?"),
+    ("It allows 600 per 1 second.", "It allows 600 per minute.", "How many in a second?"),
+    ("It allows 600 calls per second.", "It allows 600 calls per minute.", "How many per second?"),
+    ("It ends on 5 April.", "It ends on 5 May.", "When in April does it end?"),
+]
+
+
+@pytest.mark.parametrize(("claim", "text", "question"), REPEATED)
+def test_a_claim_with_a_number_of_the_evidence_can_repeat_the_question(
+    claim: str, text: str, question: str
+) -> None:
+    assert has_unknown_value(claim, [evidence(text)], NO_QUESTION)
+    assert not has_unknown_value(claim, [evidence(text)], question)
+
+
+@pytest.mark.parametrize(("claim", "text", "question"), NOT_ONLY_REPEATED)
+def test_a_number_of_the_question_does_not_confirm_a_claim(
+    claim: str, text: str, question: str
+) -> None:
+    assert has_unknown_value(claim, [evidence(text)], question)

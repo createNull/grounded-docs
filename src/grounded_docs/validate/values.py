@@ -85,6 +85,7 @@ _COUNTED_WORD_NUMBER = re.compile(rf"{_WORD_NUMBER.pattern}(?=[ -]?{_UNIT})")
 _THOUSANDS = re.compile(r"(?<!\d)\d{1,3}(?:(?:,\d{3})+|(?: \d{3})+)(?!\d)")
 _RATE = re.compile(r"(?<=\d) ?[rq]p([sm])\b")  # "600 rpm", "50 qps"
 _RATE_UNIT = {"s": "second", "m": "minute"}
+_BEFORE_A_RATE = re.compile(r"(?:\bper |/ ?)\Z")  # "600 per 10 minutes"
 # In evidence only.
 _ONE_UNIT = re.compile(rf"\ban? (?={_UNIT})")
 _MINUTES = re.compile(r"(?<=\d)m\b")  # "5m", which can also be 5 million
@@ -147,17 +148,32 @@ def _same_form(number: str) -> str:
     return number if fraction.strip("0") else whole
 
 
+def _value(found: re.Match[str]) -> tuple[str, str | None]:
+    """A number with its unit, if it has one."""
+    return _same_form(found["number"]), _UNIT_OF[found["unit"]] if found["unit"] else None
+
+
 def _values(text: str) -> list[tuple[str, str | None]]:
-    """Each number with its unit, if it has one."""
-    return [
-        (_same_form(found["number"]), _UNIT_OF[found["unit"]] if found["unit"] else None)
-        for found in _VALUE.finditer(text)
-    ]
+    return [_value(found) for found in _VALUE.finditer(text)]
+
+
+def _in_a_name(found: re.Match[str]) -> bool:
+    """As in "/v1/lamps", "zone-1" or "5xx", but not in "v2.4" or "1-500"."""
+    before, after = found.string[: found.start()], found.string[found.end() :]
+    if "." in found["number"]:
+        before = re.sub(r"(?<![\w/-])v\Z", "", before)
+    in_front = re.search(r"(?:\w|(?<=[^\W\d])-|(?<!\d)/)\Z", before)
+    return in_front is not None or re.match(r"\w", after) is not None
+
+
+def _says_little(found: re.Match[str]) -> bool:
+    """A name, or a 1 that can be a list number or the "one" of the evidence."""
+    return _in_a_name(found) or _value(found) == ("1", None)
 
 
 @dataclass(frozen=True)
 class _Source:
-    """What one evidence says."""
+    """What one evidence says, or the question."""
 
     values: frozenset[tuple[str, str | None]]  # of its text only
     words: str  # its text and table header, for what may stand anywhere
@@ -196,17 +212,21 @@ class _Source:
             return True
         return (number, None) in self.values and self.names(unit)
 
+    def repeats(self, number: str, unit: str | None) -> bool:
+        """For the question. A unit elsewhere in it is about something else."""
+        return (number, unit) in self.values if unit else self.has_number(number)
 
-def _source(evidence: Evidence) -> _Source:
-    whole = f"{evidence.text}\n{evidence.header or ''}"
+
+def _source(text: str, header: str | None = None) -> _Source:
+    whole = f"{text}\n{header or ''}"
     values: list[tuple[str, str | None]] = []
-    for reading in _readings(evidence.text, _WORD_NUMBER):
+    for reading in _readings(text, _WORD_NUMBER):
         plain = _ONE_UNIT.sub("1 ", reading)
         for form in (_MINUTES.sub(" min", plain), _PORT.sub(r"\1 ", plain)):
             values += _values(form)
     months = _ANY_MONTH.findall(_spaced(whole))
     # "2031-04-05" also says "5 April 2031".
-    for year, month, day in _ISO_DATE.findall(visible_text(evidence.text)):
+    for year, month, day in _ISO_DATE.findall(visible_text(text)):
         values += [(year, None), (str(int(day)), None)]
         months.append(_MONTHS[int(month) - 1])
     return _Source(
@@ -223,20 +243,39 @@ def _months_of_dates(claim: str) -> set[str]:
     }
 
 
-def _has_all(sources: Sequence[_Source], claim: str) -> bool:
+def _has_all(sources: Sequence[_Source], asked: _Source, claim: str) -> bool:
     claim = _RATE.sub(lambda found: f" requests per {_RATE_UNIT[found.group(1)]}", claim)
-    for number, unit in _values(claim):
-        if not any(source.has_number(number) for source in sources):
+    only_asked = answers = False
+    for found in _VALUE.finditer(claim):
+        number, unit = _value(found)
+        repeated = asked.repeats(number, unit)
+        if any(
+            source.has_value(number, unit) if unit else source.has_number(number)
+            for source in sources
+        ):
+            answers = answers or not (repeated or _says_little(found))
+        elif repeated and not (unit in _TIME and _BEFORE_A_RATE.search(claim[: found.start()])):
+            only_asked = True
+        else:
             return False
-        if unit and not any(source.has_value(number, unit) for source in sources):
-            return False
+    if only_asked and not answers:
+        return False
     rates = {_UNIT_OF[alias] for alias in _PER.findall(claim)}
     return all(any(source.names_a_rate(unit) for source in sources) for unit in rates)
 
 
-def has_unknown_value(claim: str, evidence: Sequence[Evidence]) -> bool:
-    """Whether the claim has a number, date, version or unit that its evidence does not have."""
-    sources = [_source(one) for one in evidence]
-    if not any(_has_all(sources, reading) for reading in _readings(claim, _COUNTED_WORD_NUMBER)):
+def has_unknown_value(claim: str, evidence: Sequence[Evidence], question: str) -> bool:
+    """Whether the claim has a number, date, version or unit that its evidence does not have.
+
+    It may repeat a number of the question ("2.5 is supported, because the minimum is 2.4"), but
+    only next to a number that the evidence has and the question does not. Else it could confirm
+    a wrong number of the question. The time of a rate ("per second", "per 10 minutes") and the
+    month of a date must always be in the evidence: "how many per second?" is no reason to say
+    "600 per second" when the evidence says "600 per minute".
+    """
+    sources = [_source(one.text, one.header) for one in evidence]
+    asked = _source(question)
+    readings = _readings(claim, _COUNTED_WORD_NUMBER)
+    if not any(_has_all(sources, asked, reading) for reading in readings):
         return True
     return not _months_of_dates(claim) <= {m for source in sources for m in source.months}

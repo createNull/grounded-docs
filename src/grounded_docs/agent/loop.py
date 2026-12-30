@@ -182,9 +182,9 @@ class _Run:
             self._fall_back(question)
 
     def _check_claim(
-        self, validator: Validator, claim: str, evidence: Sequence[Evidence]
+        self, validator: Validator, question: str, claim: str, evidence: Sequence[Evidence]
     ) -> str | None:
-        if has_unknown_value(claim, evidence):
+        if has_unknown_value(claim, evidence, question):
             return _UNKNOWN_VALUE
         verdict, usage = validator.judge(claim, evidence)
         self._count(usage)  # not into _size: it is no part of the agent's conversation
@@ -194,20 +194,20 @@ class _Run:
         schema = draft_schema()
         text = prompts.answer.format(question=question, schema=json.dumps(schema))
         self.messages.append(Message(role="user", content=text))
-        response, review = self._draft(schema)
+        response, review = self._draft(schema, question)
         checked = review.checked
         if review.problems:
             repair = prompts.repair.format(problems="\n".join(review.problems))
             # Only its text: a tool call would need a result.
             said = Message(role="assistant", content=response.message.content)
             self.messages += [said, Message(role="user", content=repair)]
-            _, review = self._draft(schema)
+            _, review = self._draft(schema, question)
             checked = after_repair(checked, review.checked)
         if checked is None:
             raise AnswerError("no usable answer after one repair: " + " ".join(review.problems))
         return checked
 
-    def _draft(self, schema: dict[str, JsonValue]) -> tuple[LLMResponse, Review]:
+    def _draft(self, schema: dict[str, JsonValue], question: str) -> tuple[LLMResponse, Review]:
         request = LLMRequest(
             messages=tuple(self.messages), max_tokens=ANSWER_TOKENS, output_schema=schema
         )
@@ -216,7 +216,8 @@ class _Run:
         def load(section_id: str) -> Section | None:
             return self.documents.section(self.version, section_id)
 
-        check = None if self.validator is None else partial(self._check_claim, self.validator)
+        validator = self.validator
+        check = None if validator is None else partial(self._check_claim, validator, question)
         return response, check_draft(response, self.version, load, check)
 
 
