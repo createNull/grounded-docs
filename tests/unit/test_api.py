@@ -6,10 +6,12 @@ from fastapi.testclient import TestClient
 
 import grounded_docs.api.app as api
 from grounded_docs.agent.loop import AnswerError, QuestionError, VersionError
+from grounded_docs.answering import UnknownPromptError
 from grounded_docs.domain.answer import Answer, Citation, Claim, Validation
 from grounded_docs.domain.usage import Usage
 from grounded_docs.llm.base import ProviderError
 from grounded_docs.llm.budget import BudgetExceededError
+from grounded_docs.store.db import StoreError
 
 
 def _usage() -> Usage:
@@ -83,7 +85,7 @@ def seen(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any]:
         return answer
 
     monkeypatch.setattr(api, "DatabaseSettings", lambda: None)
-    monkeypatch.setattr(api, "connect", connect)
+    monkeypatch.setattr(api, "session", connect)
     monkeypatch.setattr(api, "answerer", make_answerer)
     return records
 
@@ -140,6 +142,7 @@ def test_without_a_model_the_environment_sets_the_settings(
         (AnswerError("no usable answer"), 502),
         (BudgetExceededError("token cap of 9 is too low"), 502),
         (ProviderError("Ollama is not reachable"), 502),
+        (StoreError("Postgres failed: it is gone"), 503),
     ],
 )
 def test_a_known_error_is_an_http_error_with_its_message(
@@ -155,6 +158,41 @@ def test_a_known_error_is_an_http_error_with_its_message(
     assert response.status_code == status
     assert response.json() == {"detail": str(error)}
     assert seen["connection"].closed
+
+
+def test_a_bad_setup_is_an_http_error_with_its_message_and_is_logged(
+    seen: dict[str, Any],
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    body = {"question": "Is it?", "version": "v1"}
+
+    def no_prompt(*args: object) -> None:
+        raise UnknownPromptError("there is no prompt validator.v9.md")
+
+    def no_database(settings: object) -> None:
+        raise StoreError("cannot connect to Postgres")
+
+    monkeypatch.setattr(api, "session", no_database)
+    response = client.post("/ask", json=body)
+    assert (response.status_code, response.json()["detail"]) == (503, "cannot connect to Postgres")
+
+    monkeypatch.setattr(api, "answerer", no_prompt)
+    response = client.post("/ask", json=body)
+    assert response.status_code == 500
+    assert response.json() == {"detail": "there is no prompt validator.v9.md"}
+
+    monkeypatch.setenv("GDOCS_MAX_TOKENS", "0")
+    response = client.post("/ask", json=body)
+    assert response.status_code == 500
+    assert "GDOCS_MAX_TOKENS: Input should be greater than 0" in response.json()["detail"]
+    logged = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
+    assert logged[:2] == [
+        "cannot connect to Postgres",
+        "bad settings: there is no prompt validator.v9.md",
+    ]
+    assert len(logged) == 3
 
 
 @pytest.mark.parametrize(
@@ -217,7 +255,7 @@ def test_health_does_not_look_at_the_database(
     def down(settings: object) -> None:
         raise RuntimeError("the database is down")
 
-    monkeypatch.setattr(api, "connect", down)
+    monkeypatch.setattr(api, "session", down)
 
     response = client.get("/healthz")
 

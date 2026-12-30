@@ -94,4 +94,7 @@ def choose_cases(eval_set: EvalSet, suite: str, holdout: bool) -> tuple[EvalCase
     if not chosen:
         known = sorted({name for case in eval_set.cases for name in case.suites})
         raise ValueError(f"no case is in the suite {suite!r}; the suites are: {', '.join(known)}")
-    return tuple(case for case in chosen if holdout or case.split != "holdout")
+    asked = tuple(case for case in chosen if holdout or case.split != "holdout")
+    if not asked:
+        raise ValueError(f"the suite {suite!r} has only holdout questions, which need --holdout")
+    return asked

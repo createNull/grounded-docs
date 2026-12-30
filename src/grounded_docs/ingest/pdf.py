@@ -11,7 +11,8 @@ import re
 import statistics
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
@@ -20,6 +21,8 @@ from typing import Any
 import pdfplumber
 from pdfplumber.page import Page
 from pdfplumber.table import Table
+from pdfplumber.utils.exceptions import PdfminerException
+from pydantic import ValidationError
 
 from grounded_docs.domain.document import Block, Document, Section
 
@@ -66,13 +69,26 @@ class _Heading:
         return join_lines([line.text for line in self.lines])
 
 
+class PdfError(ValueError):
+    """The file is no readable PDF, or no document can be made from it."""
+
+
 class PdfSource:
     def __init__(self, path: Path, version: str) -> None:
         self._path = path
         self._version = version
 
     def load(self) -> Document:
-        return build_document(read_items(self._path), self._version)
+        """Raises `PdfError`."""
+        try:
+            return build_document(read_items(self._path), self._version)
+        except PdfminerException as error:  # of the content of a page, which is read late
+            raise PdfError(f"not a readable PDF: {error}") from error
+        except ValidationError as error:  # its own text would show a part of the document
+            said = (e["msg"].removeprefix("Value error, ") for e in error.errors())
+            raise PdfError("; ".join(said)) from None
+        except ValueError as error:
+            raise PdfError(str(error)) from error
 
 
 # --- pure core ---
@@ -230,18 +246,31 @@ def _section(path: tuple[str, ...], content: Sequence[Item], threshold: float) -
 # --- pdfplumber layer ---
 
 
+@contextmanager
+def _open_pages(path: Path) -> Iterator[list[Page]]:
+    try:
+        pdf = pdfplumber.open(path)
+        pages = pdf.pages
+    except Exception as error:  # a broken page tree or page size raises errors of many kinds
+        raise PdfError(f"not a readable PDF: {error}") from error
+    with pdf:
+        yield pages
+
+
 def read_items(path: Path) -> list[Item]:
     """Lines and tables of all pages, in reading order."""
-    with pdfplumber.open(path) as pdf:
+    with _open_pages(path) as all_pages:
+        # Postgres cannot store U+0000, which a broken font table gives for a glyph.
+        pages = [page.filter(lambda obj: obj.get("text") != "\0") for page in all_pages]
         # Only what is visible at any median, or much hidden text could shift it.
         sizes = [
             c["size"]
-            for page in pdf.pages
+            for page in pages
             for c in page.chars
             if not c["text"].isspace() and not _suspect(c, 0.0, page)
         ]
         median = statistics.median(sizes) if sizes else 0.0
-        return [item for page in pdf.pages for item in _page_items(page, median)]
+        return [item for page in pages for item in _page_items(page, median)]
 
 
 def _mid_x(obj: dict[str, Any]) -> float:

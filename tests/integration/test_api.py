@@ -30,7 +30,7 @@ def client(conn: Conn, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> TestC
     index_version(conn, "v1", FakeEmbedder("fake"))
     monkeypatch.setenv("GDOCS_VALIDATOR", "off")
     monkeypatch.setenv("GDOCS_TRACE_DIR", str(tmp_path))
-    monkeypatch.setattr(api, "connect", lambda settings: nullcontext(conn))
+    monkeypatch.setattr(api, "session", lambda settings: nullcontext(conn))
     monkeypatch.setattr(
         answering, "OllamaEmbedder", lambda model_id, on_tokens: FakeEmbedder("fake", on_tokens)
     )
@@ -47,7 +47,7 @@ def test_ask_answers_from_the_stored_version_and_leaves_a_trace(
     claim = {"text": "On Mondays.", "citations": [{"section_id": "ferns", "quote": QUOTE}]}
     draft = {"claims": [claim], "status": "answered", "answer_text": "On Mondays."}
     script = [_search("v1"), reply("DONE"), reply(json.dumps(draft))]
-    monkeypatch.setattr(answering, "OllamaProvider", lambda model: FakeProvider(script, model))
+    monkeypatch.setattr(answering, "OllamaProvider", lambda model, **_: FakeProvider(script, model))
 
     response = client.post("/ask", json={"question": "When?", "version": "v1", "model": "fake"})
 
@@ -65,7 +65,7 @@ def test_ask_about_a_version_that_is_not_stored_is_not_found(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     script = [_search("v9")]
-    monkeypatch.setattr(answering, "OllamaProvider", lambda model: FakeProvider(script, model))
+    monkeypatch.setattr(answering, "OllamaProvider", lambda model, **_: FakeProvider(script, model))
 
     response = client.post("/ask", json={"question": "When?", "version": "v9"})
 

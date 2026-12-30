@@ -155,7 +155,8 @@ def test_failed_replacement_keeps_the_stored_version(
 
     result = runner.invoke(app, ["ingest", str(broken), "--version", VERSION])
 
-    assert (result.exit_code, result.output) == (1, "")
+    assert (result.exit_code, result.stdout) == (1, "")
+    assert result.stderr.startswith(f"error: {broken}: not a readable PDF: ")
     with connect(test_settings) as conn:
         assert snapshot(conn) == before
 
@@ -347,7 +348,7 @@ def test_ask_answers_from_the_indexed_version(
     }
     script = [reply("", search_call), reply("DONE"), reply(json.dumps(draft))]
     monkeypatch.setattr(
-        answering, "OllamaProvider", lambda model_id: FakeProvider(script, model_id)
+        answering, "OllamaProvider", lambda model_id, **_: FakeProvider(script, model_id)
     )
 
     result = runner.invoke(app, ["ask", "Is it there?", "--version", VERSION])
@@ -385,7 +386,7 @@ def test_ask_with_the_validator_prints_only_checked_claims(
         "validator-test-model": [reply('{"reason": "It does.", "supported": true}')],
     }
     monkeypatch.setattr(
-        answering, "OllamaProvider", lambda model_id: FakeProvider(scripts[model_id], model_id)
+        answering, "OllamaProvider", lambda model_id, **_: FakeProvider(scripts[model_id], model_id)
     )
 
     result = runner.invoke(app, ["ask", "Is it there?", "--version", VERSION])
@@ -407,7 +408,7 @@ def test_ask_of_an_unknown_version_is_a_usage_error(
     monkeypatch.setattr(
         answering,
         "OllamaProvider",
-        lambda model_id: FakeProvider([reply("", search_call)], model_id),
+        lambda model_id, **_: FakeProvider([reply("", search_call)], model_id),
     )
 
     result = runner.invoke(app, ["ask", "Is it there?", "--version", "v9"])
@@ -487,7 +488,7 @@ def test_diff_answers_the_questions_from_both_stored_versions(
 ) -> None:
     scripts = [_script(document, name) for name in ("ferns", "moss") for document in two_versions]
     monkeypatch.setattr(
-        answering, "OllamaProvider", lambda model_id: FakeProvider(scripts.pop(0), model_id)
+        answering, "OllamaProvider", lambda model_id, **_: FakeProvider(scripts.pop(0), model_id)
     )
     questions = tmp_path / "questions.json"
     entries = [
@@ -539,7 +540,7 @@ def test_eval_scores_an_answer_from_the_stored_version(
     old, _ = two_versions
     script = _script(old, "ferns")
     monkeypatch.setattr(
-        answering, "OllamaProvider", lambda model_id: FakeProvider(script, model_id)
+        answering, "OllamaProvider", lambda model_id, **_: FakeProvider(script, model_id)
     )
     cases = _eval_cases(tmp_path / "cases.json", old, "Ferns are watered every 3 days.")
     out = tmp_path / "out.jsonl"
@@ -560,7 +561,7 @@ def test_eval_of_a_stale_version_asks_nothing(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    def refuse(model_id: str) -> None:
+    def refuse(model_id: str, **_: object) -> None:
         raise AssertionError("no model may be made")
 
     monkeypatch.setattr(answering, "OllamaProvider", refuse)

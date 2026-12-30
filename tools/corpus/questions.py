@@ -66,7 +66,7 @@ _ID_LINE = re.compile(r"^- id: (Q-[0-9]{3})$")
 
 
 def normalize(text: str) -> str:
-    """Casefold and collapse whitespace; the eval runner (T5.3) applies the same rule."""
+    """Casefold and collapse whitespace; only for the labels, which the eval does not read."""
     return " ".join(text.casefold().split())
 
 

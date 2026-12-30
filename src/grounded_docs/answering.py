@@ -54,11 +54,13 @@ def answerer(
     settings: AskSettings, on_found: Callable[[Sequence[Chunk]], None] | None = None
 ) -> Callable[[Conn, str, str], Answer]:
     """What answers one question from one version, with a budget of its own."""
-    budget = Budget(settings.budget.max_tokens, settings.budget.max_seconds)
-    provider = BudgetGuard(OllamaProvider(settings.model), budget)
+    seconds = settings.budget.max_seconds
+    budget = Budget(settings.budget.max_tokens, seconds)
+    # The same limit for one call: a call that uses it up leaves no time for another one.
+    provider = BudgetGuard(OllamaProvider(settings.model, max_seconds=seconds), budget)
     embedder = OllamaEmbedder(MODEL_ID, on_tokens=budget.add_tokens)
     retrieval = settings.retrieval
-    validator = _validator(settings.validator, budget)
+    validator = _validator(settings.validator, budget, seconds)
     folder = settings.trace.trace_dir
     on_trace = None if folder is None else partial(write_trace, folder=folder)
 
@@ -82,11 +84,11 @@ def answerer(
     return answer
 
 
-def _validator(settings: ValidatorSettings, budget: Budget) -> Validator | None:
+def _validator(settings: ValidatorSettings, budget: Budget, seconds: float) -> Validator | None:
     if not settings.validator:
         return None
     # Its own guard over the same budget, so that both models share the caps.
-    provider = BudgetGuard(OllamaProvider(settings.validator_model), budget)
+    provider = BudgetGuard(OllamaProvider(settings.validator_model, max_seconds=seconds), budget)
     try:
         prompt = load_validator_prompt(settings.validator_prompt)
     except FileNotFoundError:

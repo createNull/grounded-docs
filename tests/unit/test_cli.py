@@ -20,6 +20,7 @@ from grounded_docs.evals.results import read_records
 from grounded_docs.llm.base import LLMRequest, Message, ProviderError
 from grounded_docs.llm.budget import Budget, BudgetExceededError
 from grounded_docs.retrieval.embedder import MODEL_ID
+from grounded_docs.store.db import StoreError
 from grounded_docs.validate.entailment import Validator
 from grounded_docs.validate.evidence import Evidence
 from tests.fakes import FakeEmbedder, FakeProvider, reply
@@ -66,7 +67,7 @@ def test_search_needs_a_version() -> None:
 
 
 @pytest.mark.parametrize(
-    ("option", "value"), [("--mode", "other"), ("--chunker", "other"), ("--k", "0")]
+    ("option", "value"), [("--mode", "other"), ("--chunker", "other"), ("--k", "0"), ("--k", "101")]
 )
 def test_bad_search_options_are_usage_errors(option: str, value: str) -> None:
     code, output = run("search", "query", "--version", "v1", option, value)
@@ -90,7 +91,7 @@ def test_a_provider_error_is_one_line_on_stderr(
 
     monkeypatch.chdir(tmp_path)  # away from the developer's `.env`
     monkeypatch.setattr(cli, "DatabaseSettings", lambda: None)
-    monkeypatch.setattr(cli, "connect", lambda settings: nullcontext())
+    monkeypatch.setattr(cli, "session", lambda settings: nullcontext())
     monkeypatch.setattr(answering if call == "answer_question" else cli, call, fail)
 
     result = CliRunner().invoke(app, args)
@@ -98,6 +99,90 @@ def test_a_provider_error_is_one_line_on_stderr(
     assert result.exit_code == 1
     assert isinstance(result.exception, SystemExit)  # not the error itself, with its traceback
     assert (result.stdout, result.stderr) == ("", "error: Ollama is not reachable\n")
+
+
+COMMANDS = [
+    ("index", "--version", "v1"),
+    ("search", "query", "--version", "v1"),
+    ("ask", "question", "--version", "v1"),
+    ("diff", "--from", "v1", "--to", "v2"),
+]
+
+
+@pytest.mark.parametrize("args", COMMANDS)
+def test_a_database_that_fails_is_one_line_on_stderr(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, args: tuple[str, ...]
+) -> None:
+    def fail(settings: object) -> None:
+        raise StoreError("cannot connect to Postgres:\nrefused")
+
+    monkeypatch.chdir(tmp_path)  # away from the developer's `.env`
+    monkeypatch.setattr(cli, "DatabaseSettings", lambda: None)
+    monkeypatch.setattr(cli, "session", fail)
+
+    result = CliRunner().invoke(app, args)
+
+    assert (result.exit_code, result.stdout) == (1, "")
+    assert result.stderr == "error: cannot connect to Postgres: refused\n"
+
+
+@pytest.mark.parametrize("args", COMMANDS)
+def test_a_missing_setting_is_one_line_on_stderr(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, args: tuple[str, ...]
+) -> None:
+    monkeypatch.chdir(tmp_path)  # away from the developer's `.env`
+    monkeypatch.setenv("POSTGRES_USER", "u")
+    monkeypatch.setenv("POSTGRES_DB", "d")
+    monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)
+
+    result = CliRunner().invoke(app, args)
+
+    assert (result.exit_code, result.stdout) == (1, "")
+    assert result.stderr.startswith("error: POSTGRES_PASSWORD: Field required (")
+    assert result.stderr.count("\n") == 1
+
+
+def test_a_pdf_that_cannot_be_ingested_is_one_line_on_stderr(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "DatabaseSettings", lambda: None)
+    monkeypatch.setattr(cli, "session", lambda settings: nullcontext())
+    monkeypatch.setattr(cli, "load_file_sha256", lambda conn, version: None)
+    Path("notes.pdf").write_bytes(b"Only text.")
+
+    result = CliRunner().invoke(app, ["ingest", "notes.pdf", "--version", "v1"])
+
+    assert (result.exit_code, result.stdout) == (1, "")
+    assert result.stderr.startswith("error: notes.pdf: not a readable PDF: ")
+    assert result.stderr.count("\n") == 1
+
+
+@pytest.mark.parametrize("version", ["", " ", "\u200b", "v1\u200b", "v\x001"])
+def test_ingest_refuses_a_version_that_nobody_could_ask_for(tmp_path: Path, version: str) -> None:
+    pdf = tmp_path / "docs.pdf"
+    pdf.touch()
+
+    code, output = run("ingest", str(pdf), "--version", version)
+
+    assert code == 2
+    assert "it needs a visible name" in output
+
+
+def test_search_drops_the_characters_that_nobody_can_see(monkeypatch: pytest.MonkeyPatch) -> None:
+    queries: list[str] = []
+
+    def search(conn: object, embedder: object, query: str, **kwargs: object) -> list[ScoredChunk]:
+        queries.append(query)
+        return []
+
+    monkeypatch.setattr(cli, "DatabaseSettings", lambda: None)
+    monkeypatch.setattr(cli, "session", lambda settings: nullcontext())
+    monkeypatch.setattr(cli, "search", search)
+
+    code, _ = run("search", "fe\udcffrns\u202e", "--version", "v1")
+
+    assert (code, queries) == (0, ["ferns"])
 
 
 def _result(
@@ -141,6 +226,10 @@ def test_shown_replaces_control_characters_but_keeps_tab_and_newline() -> None:
     for control in controls:
         shown = _shown(1, _result(f"a{control}[31mb\tc\nd"))
         assert shown.split("\n", 1)[1] == "   a\ufffd[31mb\tc\n   d", repr(control)
+
+
+def test_shown_drops_a_character_that_would_turn_the_line_around() -> None:
+    assert _shown(1, _result("a\u202eb\u200bc")).split("\n", 1)[1] == "   abc"
 
 
 def _citation(section_id: str, page: int, quote: str) -> Citation:
@@ -321,7 +410,7 @@ def ask_wiring(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
             seen["tools"] = kwargs
             self.embedder = embedder
 
-    def make_provider(model_id: str) -> FakeProvider:
+    def make_provider(model_id: str, max_seconds: float) -> FakeProvider:
         seen.setdefault("model", model_id)  # the agent model is made first
         seen.setdefault("models", []).append(model_id)
         return FakeProvider([reply("ok")], model_id=model_id)
@@ -344,7 +433,7 @@ def ask_wiring(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
 
     seen["answer"] = answer
     monkeypatch.setattr(cli, "DatabaseSettings", lambda: None)
-    monkeypatch.setattr(cli, "connect", lambda settings: nullcontext())
+    monkeypatch.setattr(cli, "session", lambda settings: nullcontext())
     monkeypatch.setattr(answering, "OllamaProvider", make_provider)
     monkeypatch.setattr(cli, "OllamaEmbedder", make_embedder)
     monkeypatch.setattr(answering, "OllamaEmbedder", make_embedder)
@@ -591,7 +680,7 @@ def diff_wiring(ask_wiring: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> 
         return _cited(version, "ferns")
 
     ask_wiring["answer"] = answer
-    monkeypatch.setattr(cli, "connect", lambda settings: nullcontext(FakeConn()))
+    monkeypatch.setattr(cli, "session", lambda settings: nullcontext(FakeConn()))
     monkeypatch.setattr(cli, "load_document", lambda conn, version: STORED.get(version))
     return ask_wiring
 
@@ -951,7 +1040,7 @@ def test_eval_estimate_needs_no_database(
     def refuse(*args: object) -> None:
         raise AssertionError("no database")
 
-    monkeypatch.setattr(cli, "connect", refuse)
+    monkeypatch.setattr(cli, "session", refuse)
     result = _eval("--estimate-from", "times.jsonl", "--trials", "2")
 
     assert result.exit_code == 0, result.output

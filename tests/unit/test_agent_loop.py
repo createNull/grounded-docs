@@ -462,12 +462,21 @@ def test_the_asked_version_is_always_searched(call: ToolCall) -> None:
 
 def test_text_after_only_errors_makes_one_fallback_and_no_loop() -> None:
     provider = FakeProvider([reply("", read("wrong")), reply("a"), reply("b"), reply(draft())])
-    documents = FakeDocuments(failed(), failed("unknown_section"))
+    documents = FakeDocuments(failed(), failed("invalid_arguments"))
 
-    ask(provider, documents)
+    with pytest.raises(loop.AnswerError, match="no word to search for"):
+        ask(provider, documents)
 
     assert documents.calls == [read("wrong"), search("How often do I water the ferns?")]
-    assert len(provider.requests) == 4
+    assert len(provider.requests) == 3
+
+
+def test_a_search_of_the_model_after_the_refused_fallback_is_used() -> None:
+    provider = FakeProvider([reply("a"), reply("", search()), reply("DONE"), reply(draft())])
+    documents = FakeDocuments(failed("invalid_arguments"))
+
+    assert ask(provider, documents, question="???").status == "answered"
+    assert documents.calls == [search("???"), search()]
 
 
 def test_without_any_success_the_loop_searches_before_the_answer() -> None:
@@ -515,9 +524,10 @@ def test_a_provider_error_after_a_search_ends_it() -> None:
 def test_two_provider_errors_make_one_fallback() -> None:
     error = ProviderError("500")
     provider = FakeProvider([error, error, reply(draft())])
-    documents = FakeDocuments(failed())
+    documents = FakeDocuments(failed("invalid_arguments"))
 
-    ask(provider, documents)
+    with pytest.raises(loop.AnswerError, match="no word to search for"):
+        ask(provider, documents)
 
     assert len(documents.calls) == 1
 
@@ -1054,6 +1064,43 @@ def test_a_repair_does_not_take_away_a_confirmed_claim(second: LLMResponse) -> N
     assert (answer.status, answer.answer_text) == ("answered", "Water on Sunday.")
     assert answer.validation is not None
     assert answer.validation.dropped_claims == 1
+
+
+def test_a_repair_that_fails_does_not_take_away_a_confirmed_claim() -> None:
+    said = draft(claims=[SUNDAY, claim(cite("nowhere"))])
+    agent = FakeProvider([*SEARCHED, reply(said), ProviderError("down")])
+    guard = BudgetGuard(agent, Budget(max_tokens=10**6, max_seconds=600))
+
+    answer = loop.answer_question(
+        "q", "v1", provider=guard, documents=FakeDocuments(), validator=validator(judge(YES))
+    )
+
+    assert (answer.status, answer.answer_text) == ("answered", "Water on Sunday.")
+    assert answer.validation is not None
+    assert answer.validation.dropped_claims == 1
+
+
+def test_a_repair_over_the_budget_does_not_take_away_a_confirmed_claim() -> None:
+    said = draft(claims=[SUNDAY, claim(cite("nowhere"))])
+    agent = FakeProvider([*SEARCHED, reply(said, input_tokens=10**6)])
+    guard = BudgetGuard(agent, Budget(max_tokens=10**6, max_seconds=600))
+
+    answer = loop.answer_question(
+        "q", "v1", provider=guard, documents=FakeDocuments(), validator=validator(judge(YES))
+    )
+
+    assert (answer.status, len(agent.requests)) == ("answered", 3)
+
+
+@pytest.mark.parametrize("first", ['{"claims": [', draft(claims=[claim(cite("nowhere"))])])
+def test_a_repair_that_fails_after_nothing_was_confirmed_is_an_error(first: str) -> None:
+    agent = FakeProvider([*SEARCHED, reply(first), ProviderError("down")])
+    guard = BudgetGuard(agent, Budget(max_tokens=10**6, max_seconds=600))
+
+    with pytest.raises(ProviderError, match="down"):
+        loop.answer_question(
+            "q", "v1", provider=guard, documents=FakeDocuments(), validator=validator(judge())
+        )
 
 
 def test_a_repair_that_is_as_good_is_used() -> None:

@@ -9,9 +9,10 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, NoReturn, TextIO, get_args
+from typing import Annotated, Any, NoReturn, TextIO, get_args
 
 import typer
+from typer.core import TyperGroup
 
 from grounded_docs.agent.loop import (
     PROMPT_VERSION,
@@ -20,7 +21,7 @@ from grounded_docs.agent.loop import (
     VersionError,
 )
 from grounded_docs.answering import AskSettings, UnknownPromptError, answerer, ask_settings
-from grounded_docs.config import DatabaseSettings, RetrievalSettings
+from grounded_docs.config import DatabaseSettings, RetrievalSettings, SettingsError
 from grounded_docs.diffing.answers import (
     AnswerDiff,
     DiffQuestion,
@@ -42,17 +43,28 @@ from grounded_docs.evals.report import estimate, report
 from grounded_docs.evals.results import EvalRecord, read_records, to_line
 from grounded_docs.evals.retrieval import holds
 from grounded_docs.evals.runner import OnFound, RunSettings, run_cases
-from grounded_docs.ingest.pdf import PdfSource
+from grounded_docs.ingest.pdf import PdfError, PdfSource
 from grounded_docs.llm.adapters.ollama import OllamaEmbedder
 from grounded_docs.llm.base import ProviderError
 from grounded_docs.llm.budget import BudgetExceededError
 from grounded_docs.retrieval.embedder import MODEL_ID
 from grounded_docs.retrieval.indexing import UnknownVersionError, index_version
 from grounded_docs.retrieval.search import NotIndexedError, search
-from grounded_docs.store.db import Conn, connect
+from grounded_docs.store.db import Conn, StoreError, session
 from grounded_docs.store.repository import load_document, load_file_sha256, save_document
 
-app = typer.Typer()
+
+class _Commands(TyperGroup):
+    """Ends every command with one line, not a traceback, if the settings or Postgres fail."""
+
+    def invoke(self, ctx: Any) -> Any:
+        try:
+            return super().invoke(ctx)
+        except (SettingsError, StoreError) as error:
+            _fail(error)
+
+
+app = typer.Typer(cls=_Commands)
 
 # Control characters other than tab and newline; a terminal would act on them.
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
@@ -77,14 +89,20 @@ def ingest(
 
     Nothing happens if the version already holds this file; another file replaces the version.
     """
+    # `ask` and the tools of the agent drop such characters, so they would not find the version.
+    if not version.strip() or visible_text(version) != version:
+        raise typer.BadParameter("it needs a visible name", param_hint="--version")
     with path.open("rb") as file:
         digest = hashlib.file_digest(file, "sha256").hexdigest()
-    with connect(DatabaseSettings()) as conn:
+    with session(DatabaseSettings()) as conn:
         stored = load_file_sha256(conn, version)
         if stored == digest:
             message = f"{version}: unchanged, {path} is already stored"
         else:
-            document = PdfSource(path, version).load()
+            try:
+                document = PdfSource(path, version).load()
+            except PdfError as error:
+                _fail(PdfError(f"{path}: {error}"))
             save_document(conn, document, digest)
             verb = "ingested" if stored is None else "replaced with"
             message = f"{version}: {verb} {len(document.sections)} sections from {path}"
@@ -98,7 +116,7 @@ def index(
     """Chunk a stored version and embed the chunks, replacing its earlier index."""
     tokens: list[int] = []
     embedder = OllamaEmbedder(MODEL_ID, on_tokens=tokens.append)
-    with connect(DatabaseSettings()) as conn:
+    with session(DatabaseSettings()) as conn:
         try:
             counts = index_version(conn, version, embedder)
         except UnknownVersionError:
@@ -124,17 +142,23 @@ def search_command(
         Strategy | None,
         typer.Option(help="Which chunks to search. Default: GDOCS_CHUNKER."),
     ] = None,
-    k: Annotated[int, typer.Option(min=1, help="How many chunks to print.")] = 5,
+    k: Annotated[int, typer.Option(min=1, max=100, help="How many chunks to print.")] = 5,
 ) -> None:
     """Print the chunks of a version that match a query best, best first."""
     settings = RetrievalSettings()
     search_mode = mode or settings.retrieval
     strategy = chunker or settings.chunker
     embedder = OllamaEmbedder(MODEL_ID)
-    with connect(DatabaseSettings()) as conn:
+    with session(DatabaseSettings()) as conn:
         try:
             results = search(
-                conn, embedder, query, version=version, strategy=strategy, mode=search_mode, k=k
+                conn,
+                embedder,
+                visible_text(query),
+                version=version,
+                strategy=strategy,
+                mode=search_mode,
+                k=k,
             )
         except NotIndexedError:
             message = f"{version} has no index for {strategy} chunks; run `gdocs index` first"
@@ -160,7 +184,7 @@ def ask(
 ) -> None:
     """Answer a question from a version, with the passages that support the answer."""
     answer_from = _answerer(ask_settings(model))
-    with connect(DatabaseSettings()) as conn:
+    with session(DatabaseSettings()) as conn:
         try:
             answer = answer_from(conn, question, version)
         except QuestionError as error:
@@ -203,7 +227,7 @@ def diff_command(
     if out is not None and questions is None:
         raise typer.BadParameter("it needs --questions", param_hint="--out")
     asked = None if questions is None else _questions(questions)
-    with connect(DatabaseSettings()) as conn:
+    with session(DatabaseSettings()) as conn:
         old = _document(conn, old_version, "--from")
         new = _document(conn, new_version, "--to")
         # Each tool call is a transaction of its own only on an idle connection.
@@ -280,7 +304,7 @@ def eval_command(
     assert out is not None
     asking = ask_settings(model)
     settings = _run_settings(suite, variant, asking, commit, datetime.now(UTC))
-    with connect(DatabaseSettings()) as conn:
+    with session(DatabaseSettings()) as conn:
         _check_stored(conn, eval_set, cases)
         # Each tool call is a transaction of its own only on an idle connection.
         conn.commit()
@@ -630,5 +654,5 @@ def _shown(rank: int, result: ScoredChunk) -> str:
     flag = ", hidden_suspect" if chunk.hidden_suspect else ""
     heading = f"{rank}. {chunk.section_id}, {pages}, score {result.score:.4f}{flag}"
     # Before the indent, which would take some control characters for line ends.
-    text = _CONTROL.sub("\ufffd", chunk.text)
+    text = visible_text(_CONTROL.sub("\ufffd", chunk.text))
     return f"{heading}\n{textwrap.indent(text, '   ')}"

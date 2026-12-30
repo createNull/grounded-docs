@@ -5,6 +5,9 @@ description = "Documentation Q&A agent with verified citations, abstention, cont
 authors = [
     { name = "Laurentiu POP", email = "23474238+createNull@users.noreply.github.com" }
 ]
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.13"
 dependencies = [
     "alembic>=1.20.1",
@@ -20,6 +23,10 @@ dependencies = [
     "typer>=0.29.5",
     "uvicorn>=0.58.0",
 ]
+
+[project.urls]
+Repository = "https://github.com/createNull/grounded-docs"
+Changelog = "https://github.com/createNull/grounded-docs/blob/main/CHANGELOG.md"
 
 [project.scripts]
 gdocs = "grounded_docs.cli:app"

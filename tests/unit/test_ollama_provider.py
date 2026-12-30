@@ -329,16 +329,17 @@ def test_the_third_attempt_can_succeed(pauses: list[float]) -> None:
     assert (len(server.bodies), pauses) == (3, [0.5, 1.0])
 
 
-def test_the_call_has_time_limits() -> None:
+@pytest.mark.parametrize(("given", "read"), [({}, 300.0), ({"max_seconds": 1234}, 1234)])
+def test_the_call_has_time_limits(given: dict[str, Any], read: float) -> None:
     limits: list[dict[str, float]] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         limits.append(request.extensions["timeout"])
         return httpx.Response(200, json=_chat())
 
-    _provider(handler).generate(REQUEST)
+    _provider(handler, **given).generate(REQUEST)
 
-    assert limits == [{"connect": 5.0, "read": 300.0, "write": 300.0, "pool": 300.0}]
+    assert limits == [{"connect": 5.0, "read": read, "write": read, "pool": read}]
 
 
 def _fake_ollama(request: httpx.Request) -> httpx.Response:

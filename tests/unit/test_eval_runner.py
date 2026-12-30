@@ -9,7 +9,7 @@ import pytest
 from jsonschema import Draft202012Validator, FormatChecker
 
 from grounded_docs.agent.loop import AnswerError, VersionError
-from grounded_docs.domain.answer import Answer
+from grounded_docs.domain.answer import Answer, Citation, Claim
 from grounded_docs.domain.document import Chunk
 from grounded_docs.domain.usage import Usage
 from grounded_docs.evals.cases import EvalCase, EvalFact, EvalSet
@@ -104,6 +104,8 @@ def test_each_trial_asks_all_cases_in_order() -> None:
     ]
     assert [r.metrics["latency_ms"] for r in records] == [1500] * 10
     assert records[0].artifacts.status == "not_in_docs"
+    assert records[0].artifacts.answer_text == "No."
+    assert (records[0].metrics["input_tokens"], records[0].metrics["output_tokens"]) == (10, 2)
     assert records[0].artifacts.expected.values == ("7 days",)
     assert records[0].tags["split"] == "dev"
     assert {r.planned_records for r in records} == {10}
@@ -117,6 +119,16 @@ def test_a_record_says_what_was_unsupported() -> None:
     assert first.metrics["unsupported_claims"] == 1
     assert first.artifacts.unsupported == ("answer text: number 8 day",)
     assert second.artifacts.unsupported == ()
+
+
+def test_a_record_holds_the_claims_of_the_answer() -> None:
+    cited = Citation(doc_version="v1", page=1, section_id="zorp", quote="The zorp is 7 days.")
+    claims = (Claim(text="It is 7 days.", citations=(cited,)),)
+    first, *_ = run(
+        [ANSWER.model_copy(update={"status": "answered", "claims": claims}), *[ANSWER] * 4]
+    )
+
+    assert first.artifacts.claims == claims
 
 
 def test_a_record_is_there_before_the_next_question() -> None:
