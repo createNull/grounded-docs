@@ -201,7 +201,7 @@ uv run gdocs index --version v2
 uv run gdocs diff --from v1 --to v2
 ```
 
-For your own documentation, ingest your PDF under a version name of your choice. The headings must be bold and larger than the body text, in at most two sizes.
+For your own documentation, ingest your PDF under a version name of your choice. The headings must be bold and larger than the body text, in at most two sizes. Each heading needs a letter from A to Z or a digit, and two headings with the same text need different parent headings.
 
 There is also an HTTP endpoint, on 127.0.0.1 only, because it has no authentication. Its container reaches Ollama through a name that Docker Desktop provides. Docker Engine on Linux is not tested.
 

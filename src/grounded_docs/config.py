@@ -1,14 +1,33 @@
 """Runtime settings, read from the environment and from `.env` in the working directory."""
 
 from pathlib import Path
+from typing import Any
 
-from pydantic import Field, PositiveInt, SecretStr
+from pydantic import Field, PositiveInt, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from grounded_docs.domain.document import SearchMode, Strategy
 
 
-class DatabaseSettings(BaseSettings):
+class SettingsError(ValueError):
+    """A variable is missing or has a value that it cannot have. The text shows no value."""
+
+
+class _Settings(BaseSettings):
+    def __init__(self, **values: Any) -> None:
+        try:
+            super().__init__(**values)
+        except UnicodeDecodeError:
+            raise SettingsError("`.env` is not a UTF-8 file") from None
+        except ValidationError as error:
+            prefix = self.model_config.get("env_prefix", "")
+            said = [f"{prefix}{e['loc'][0]}".upper() + f": {e['msg']}" for e in error.errors()]
+            raise SettingsError(
+                f"{'; '.join(said)} (in the environment or in `.env`, see .env.example)"
+            ) from None
+
+
+class DatabaseSettings(_Settings):
     """The POSTGRES_* variables that docker-compose.yml also reads."""
 
     model_config = SettingsConfigDict(
@@ -16,7 +35,7 @@ class DatabaseSettings(BaseSettings):
         env_file=".env",
         env_ignore_empty=True,
         extra="ignore",
-        hide_input_in_errors=True,  # an error would otherwise print the password
+        hide_input_in_errors=True,  # the ValidationError would otherwise hold the password
     )
 
     user: str
@@ -26,7 +45,7 @@ class DatabaseSettings(BaseSettings):
     port: int = 5432
 
 
-class RetrievalSettings(BaseSettings):
+class RetrievalSettings(_Settings):
     """GDOCS_CHUNKER and GDOCS_RETRIEVAL; docs/adr/0003-retrieval-config.md has the defaults."""
 
     model_config = SettingsConfigDict(
@@ -37,7 +56,7 @@ class RetrievalSettings(BaseSettings):
     retrieval: SearchMode = "hybrid"
 
 
-class AgentSettings(BaseSettings):
+class AgentSettings(_Settings):
     """GDOCS_AGENT_MODEL; docs/adr/0004-local-models.md has the default."""
 
     model_config = SettingsConfigDict(
@@ -47,7 +66,7 @@ class AgentSettings(BaseSettings):
     agent_model: str = "qwen3.5:9b-q4_K_M"
 
 
-class ValidatorSettings(BaseSettings):
+class ValidatorSettings(_Settings):
     """GDOCS_VALIDATOR, GDOCS_VALIDATOR_MODEL and GDOCS_VALIDATOR_PROMPT;
     docs/adr/0004-local-models.md has the default model."""
 
@@ -60,7 +79,7 @@ class ValidatorSettings(BaseSettings):
     validator_prompt: str = Field("validator.v1.md", pattern=r"^validator\.v[0-9]+\.md$")
 
 
-class BudgetSettings(BaseSettings):
+class BudgetSettings(_Settings):
     """GDOCS_MAX_TOKENS and GDOCS_MAX_SECONDS, per run (one question). The defaults are several
     times what the longest run of the smoke test (T4.7) took."""
 
@@ -72,7 +91,7 @@ class BudgetSettings(BaseSettings):
     max_seconds: PositiveInt = 300
 
 
-class TraceSettings(BaseSettings):
+class TraceSettings(_Settings):
     """GDOCS_TRACE_DIR, the folder for one JSON file per question; off if it is not set. The files
     hold the question and text of the documents."""
 

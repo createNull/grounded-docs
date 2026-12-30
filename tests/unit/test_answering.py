@@ -23,6 +23,26 @@ def test_a_validator_prompt_that_does_not_exist_is_an_error(
         answerer(ask_settings("answer-model"))
 
 
+def test_one_call_of_each_model_may_take_the_whole_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)  # away from the developer's `.env`
+    monkeypatch.setenv("GDOCS_VALIDATOR", "on")
+    monkeypatch.setenv("GDOCS_VALIDATOR_MODEL", "check-model")
+    monkeypatch.setenv("GDOCS_VALIDATOR_PROMPT", "")
+    monkeypatch.setenv("GDOCS_MAX_SECONDS", "1234")
+    limits: dict[str, float] = {}
+
+    def make_provider(model_id: str, max_seconds: float) -> FakeProvider:
+        limits[model_id] = max_seconds
+        return FakeProvider([], model_id)
+
+    monkeypatch.setattr(answering, "OllamaProvider", make_provider)
+    answerer(ask_settings("answer-model"))
+
+    assert limits == {"answer-model": 1234, "check-model": 1234}
+
+
 @pytest.fixture
 def fake_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Fake models and tools behind `answerer`; the validator is off. Returns the working folder."""
@@ -42,7 +62,7 @@ def fake_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         def run(self, call: ToolCall) -> ToolResult:
             return ToolResult(content="Ferns like shade.")
 
-    def make_provider(model_id: str) -> FakeProvider:
+    def make_provider(model_id: str, max_seconds: float) -> FakeProvider:
         return FakeProvider([reply("", search), reply("DONE"), reply(draft)])
 
     monkeypatch.setattr(answering, "OllamaProvider", make_provider)

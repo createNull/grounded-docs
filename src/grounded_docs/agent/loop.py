@@ -40,7 +40,7 @@ from grounded_docs.domain.document import Section
 from grounded_docs.domain.text import visible_text
 from grounded_docs.domain.usage import Usage
 from grounded_docs.llm.base import LLMRequest, LLMResponse, Message, ProviderError, ToolCall
-from grounded_docs.llm.budget import BudgetGuard
+from grounded_docs.llm.budget import BudgetExceededError, BudgetGuard
 from grounded_docs.validate.entailment import Validator, Verdict
 from grounded_docs.validate.evidence import Evidence
 from grounded_docs.validate.values import has_unknown_value
@@ -64,7 +64,7 @@ _UNSUPPORTED = (
 
 
 class AnswerError(Exception):
-    """The model gave no usable answer, also after one repair."""
+    """The model gave no usable answer, also after one repair, or nothing could be searched."""
 
 
 class VersionError(Exception):
@@ -216,6 +216,11 @@ class _Run:
                 break
         if not self._found and not self._fell_back:
             self._fall_back(question)
+        if not self._found:
+            # Our own search was refused, so the version was not even looked up.
+            raise AnswerError(
+                f"the first {MAX_QUERY_CHARS} characters of the question have no word to search for"
+            )
 
     def _check_claim(
         self,
@@ -264,8 +269,13 @@ class _Run:
             # Only its text: a tool call would need a result.
             said = Message(role="assistant", content=response.message.content)
             self.messages += [said, Message(role="user", content=repair)]
-            _, review = self._draft("repair", schema, question)
-            checked = after_repair(checked, review.checked)
+            try:
+                _, review = self._draft("repair", schema, question)
+            except (BudgetExceededError, ProviderError):
+                if checked is None or not checked.claims:
+                    raise
+            else:
+                checked = after_repair(checked, review.checked)
         if checked is None:
             problems = " ".join(limited(review.problems))
             raise AnswerError(f"no usable answer after one repair: {problems}")

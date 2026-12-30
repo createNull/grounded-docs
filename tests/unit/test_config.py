@@ -1,13 +1,13 @@
 from pathlib import Path
 
 import pytest
-from pydantic import ValidationError
 
 from grounded_docs.config import (
     AgentSettings,
     BudgetSettings,
     DatabaseSettings,
     RetrievalSettings,
+    SettingsError,
     TraceSettings,
     ValidatorSettings,
 )
@@ -58,10 +58,27 @@ def test_environment_wins_over_env_file_and_empty_counts_as_unset(
 
 def test_error_does_not_show_the_password() -> None:
     write_env("POSTGRES_USER=u", "POSTGRES_PASSWORD=fake-secret")
-    with pytest.raises(ValidationError) as caught:
+    with pytest.raises(SettingsError) as caught:
         DatabaseSettings()
-    assert "db" in str(caught.value)
+    assert "POSTGRES_DB: Field required" in str(caught.value)
     assert "fake-secret" not in str(caught.value)
+
+
+def test_an_error_names_every_variable_but_no_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GDOCS_MAX_TOKENS", "-77")
+    monkeypatch.setenv("GDOCS_MAX_SECONDS", "soon")
+    with pytest.raises(SettingsError) as caught:
+        BudgetSettings()
+    said = str(caught.value)
+    assert "GDOCS_MAX_TOKENS: Input should be greater than 0" in said
+    assert "GDOCS_MAX_SECONDS: Input should be a valid integer" in said
+    assert "77" not in said and "soon" not in said
+
+
+def test_an_env_file_in_another_encoding_is_an_error() -> None:
+    Path(".env").write_text("GDOCS_MAX_TOKENS=5\n", encoding="utf-16")
+    with pytest.raises(SettingsError, match="not a UTF-8 file"):
+        BudgetSettings()
 
 
 def test_retrieval_defaults_also_for_blank_values() -> None:
@@ -79,7 +96,7 @@ def test_retrieval_is_switched_by_the_environment(monkeypatch: pytest.MonkeyPatc
 @pytest.mark.parametrize("name", ["GDOCS_CHUNKER", "GDOCS_RETRIEVAL"])
 def test_an_unknown_retrieval_value_is_an_error(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
     monkeypatch.setenv(name, "other")
-    with pytest.raises(ValidationError):
+    with pytest.raises(SettingsError):
         RetrievalSettings()
 
 
@@ -115,7 +132,7 @@ def test_a_budget_cap_must_be_a_positive_number(
     monkeypatch: pytest.MonkeyPatch, name: str, value: str
 ) -> None:
     monkeypatch.setenv(name, value)
-    with pytest.raises(ValidationError):
+    with pytest.raises(SettingsError):
         BudgetSettings()
 
 
@@ -143,7 +160,7 @@ def test_validator_is_set_by_the_environment(monkeypatch: pytest.MonkeyPatch) ->
 @pytest.mark.parametrize("name", ["system.v1.md", "../validator.v1.md", "validator.v.md", "x"])
 def test_only_a_validator_prompt_can_be_named(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
     monkeypatch.setenv("GDOCS_VALIDATOR_PROMPT", name)
-    with pytest.raises(ValidationError):
+    with pytest.raises(SettingsError):
         ValidatorSettings()
 
 

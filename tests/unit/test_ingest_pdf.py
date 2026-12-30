@@ -12,6 +12,7 @@ from grounded_docs.ingest.pdf import (
     ROWS_PER_GROUP,
     Item,
     Line,
+    PdfError,
     PdfSource,
     TableItem,
     _suspect,
@@ -390,22 +391,33 @@ def stroke(x0: float, top: float, x1: float, bottom: float) -> str:
     return f"{x0} {HEIGHT - top} m {x1} {HEIGHT - bottom} l S"
 
 
-def load(path: Path, *pages: list[str]) -> Document:
+def stream(content: str) -> str:
+    return f"<< /Length {len(content)} >>\nstream\n{content}\nendstream"
+
+
+# It says that ~ stands for U+0000; for all others the encoding of the font counts.
+TO_UNICODE = """/CIDInit /ProcSet findresource begin 12 dict begin begincmap
+1 begincodespacerange <00> <FF> endcodespacerange
+1 beginbfchar <7E> <0000> endbfchar
+endcmap end end"""
+
+
+def load(path: Path, *pages: list[str], box: str = f"[0 0 600 {HEIGHT}]") -> Document:
     """The Document of a PDF with these content streams, one per page."""
-    font = "<< /Type /Font /Subtype /Type1 /BaseFont /{} >>"
-    kids = " ".join(f"{5 + 2 * n} 0 R" for n in range(len(pages)))
+    font = "<< /Type /Font /Subtype /Type1 /BaseFont /{} /ToUnicode 5 0 R >>"
+    kids = " ".join(f"{6 + 2 * n} 0 R" for n in range(len(pages)))
     objects = [
         "<< /Type /Catalog /Pages 2 0 R >>",
         f"<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>",
         font.format("Helvetica"),
         font.format("Helvetica-Bold"),
+        stream(TO_UNICODE),
     ]
     for page in pages:
-        stream = "\n".join(page)
         objects += [
-            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 {HEIGHT}] /Resources"
+            f"<< /Type /Page /Parent 2 0 R /MediaBox {box} /Resources"
             f" << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {len(objects) + 2} 0 R >>",
-            f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream",
+            stream("\n".join(page)),
         ]
     body, offsets = "%PDF-1.4\n", []
     for number, content in enumerate(objects, 1):
@@ -449,6 +461,52 @@ def test_hidden_characters_on_a_visible_line_are_set_apart(tmp_path: Path) -> No
         ["y"],
         ["off x"],
     ]
+
+
+def test_a_character_that_postgres_cannot_store_is_dropped(tmp_path: Path) -> None:
+    page = [show("Al~pha", 50, size=20, bold=True), show("~Ferns li~ke the shade.", 85)]
+    page += [show("~", 185), show("~off", 85, x=300, gray=1), *table(200), show("~", 225, x=190)]
+    (section,) = load(tmp_path, page).sections
+    assert section.heading_path == ("Alpha",)
+    assert [b.text for b in section.blocks] == [
+        "Ferns like the shade.",
+        "off",
+        "Key | Value\na | one",
+    ]
+
+
+def test_what_is_no_pdf_is_one_kind_of_error(tmp_path: Path) -> None:
+    for name, content in (("empty.pdf", b""), ("text.pdf", b"Only text.")):
+        file = tmp_path / name
+        file.write_bytes(content)
+        with pytest.raises(PdfError, match="not a readable PDF: .+"):
+            PdfSource(file, "v1").load()
+    with pytest.raises(PdfError, match="no heading found"):
+        load(tmp_path, [show("text", 50)])
+
+
+@pytest.mark.parametrize("box", ["[0 0 (a) 8]", "[0 0 600]", "null"])
+def test_a_broken_page_size_is_the_same_kind_of_error(tmp_path: Path, box: str) -> None:
+    with pytest.raises(PdfError, match="not a readable PDF: .+"):
+        load(tmp_path, PAGE_START, box=box)
+
+
+def test_a_broken_page_content_is_the_same_kind_of_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*args: object) -> None:
+        raise KeyError("Tf")
+
+    monkeypatch.setattr("pdfplumber.page.PDFPageInterpreter.process_page", fail)
+    with pytest.raises(PdfError, match="not a readable PDF: 'Tf'"):
+        load(tmp_path, PAGE_START)
+
+
+def test_the_error_for_equal_headings_shows_only_their_ids(tmp_path: Path) -> None:
+    page = [show("Alpha", 50, size=20, bold=True), show("secret ferns", 85)]
+    with pytest.raises(PdfError) as caught:
+        load(tmp_path, page, page)
+    assert str(caught.value) == "section IDs are not unique: ['alpha']"
 
 
 COLUMNS = [show("left a", 200), show("left b", 215)]

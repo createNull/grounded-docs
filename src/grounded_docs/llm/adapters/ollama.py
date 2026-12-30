@@ -21,8 +21,8 @@ from grounded_docs.llm.base import (
 
 BATCH_SIZE = 32
 CONTEXT_TOKENS = 8192  # the size that the models were measured with (ADR-0004)
-# The read limit is the default time cap of a whole run; the client's own default waits forever.
-TIMEOUT = httpx.Timeout(300.0, connect=5.0)
+MAX_SECONDS = 300.0  # for the answer to one call; the client's own default waits forever
+CONNECT_SECONDS = 5.0
 RETRY_PAUSES = (0.5, 1.0)  # seconds, so 3 attempts in total
 NOT_REACHABLE = "Ollama is not reachable; start the Ollama app or run `ollama serve`"
 # Ollama pastes a message into the chat template, and the tokenizer then reads such text as the
@@ -129,11 +129,13 @@ class OllamaProvider:
         model_id: str,
         *,
         context_tokens: int = CONTEXT_TOKENS,
+        max_seconds: float = MAX_SECONDS,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.model_id = model_id
         self._context_tokens = context_tokens
-        self._client = _RawClient(timeout=TIMEOUT, transport=transport)
+        timeout = httpx.Timeout(max_seconds, connect=CONNECT_SECONDS)
+        self._client = _RawClient(timeout=timeout, transport=transport)
 
     def generate(self, request: LLMRequest) -> LLMResponse:
         with _provider_errors():
@@ -183,7 +185,7 @@ class OllamaEmbedder:
     def __init__(self, model_id: str, on_tokens: Callable[[int], None] = _ignore_tokens) -> None:
         self.model_id = model_id
         self._on_tokens = on_tokens
-        self._client = Client(timeout=TIMEOUT)
+        self._client = Client(timeout=httpx.Timeout(MAX_SECONDS, connect=CONNECT_SECONDS))
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
         vectors: list[list[float]] = []

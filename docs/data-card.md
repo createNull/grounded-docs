@@ -16,7 +16,7 @@ The corpus is a synthetic documentation set for Ferrycast, a fictional event-ing
 Notes on the build:
 
 - `make corpus` runs the build. It is dev-only and needs Pango from Homebrew on macOS.
-- Consecutive builds produce byte-identical PDFs.
+- Consecutive builds produce byte-identical PDFs, on a computer with the same fonts. The committed PDFs hold the used letters of Helvetica Neue, a font of macOS that the MIT license of this repository does not cover.
 - `tools/corpus/changes.py` derives the v1-to-v2 change list from the registry and writes `data/corpus/changes.yaml`.
 - `tools/corpus/questions.py` recomputes the question labels in `data/corpus/questions.yaml` from the registry, so the tests fail when the file disagrees. Its command line only rewrites the `holdout` flags.
 - `tools/corpus/diff_questions.py` finds the sections that hold the gold facts in the PDFs and writes `data/corpus/diff-questions.json`, without the holdout questions.
@@ -125,9 +125,9 @@ The harder types were added after the first full eval, in which every setup gave
 Each question has an `id` (Q-001 style), `text`, `type`, `gold_fact_ids`, `gold_values`, `gold_sections`, `expected_status` and `holdout`. A question whose gold fact changes in v2 also has `v2_expected`. `unanswerable` questions carry `gap_id` and `injection` questions carry `injection_fact_id`, for coverage checks, and `near_miss` questions carry `near_fact_id`.
 
 - Labels are recomputed from the registry by `tools/corpus/questions.py`, and `tests/unit/test_questions.py` fails when `questions.yaml` disagrees with `facts.yaml`.
-- The header of `questions.yaml` is the label contract: the normalisation rule, what `gold_values` mean, and the rule that an empty `values` list never counts as a match. Matching itself will be defined by the eval runner (T5.3).
+- The header of `questions.yaml` is the label contract: the normalisation rule, what `gold_values` mean, and the rule that an empty `values` list never counts as a match. How an answer is matched is not part of the labels: [ADR-0006](adr/0006-answer-metrics.md) says how the eval does it.
 - The holdout is seeded and stratified by question type. The `holdout` flag is rewritten by `uv run python -m tools.corpus.questions --write-holdout`.
-- Holdout questions (`holdout: true`) are never used for prompt tuning. They stay untouched until release.
+- Holdout questions (`holdout: true`) are never used for prompt tuning. They stay untouched until release. They are also the suite `holdout` of `gdocs eval`.
 - Per-type counts are in Counts. They are not repeated here.
 
 ## Intended use
@@ -147,7 +147,7 @@ Not intended for training models, and not a benchmark of real-world documentatio
 - That the documentation does not answer the `near_miss` questions was checked by reading every sentence about their topic in both versions. Unlike the gap topics, no lint guards it: read again when a fact or a template about these topics changes.
 - The metrics read values, not sentences (ADR-0006). For a question that asks for a yes or a no, or for an order, the wrong one next to the right value counts as correct. So read the answers of the suite `hard`; its `answer_correct` alone does not show whether the harder part is right.
 - No question asks for a calculation. The validator refuses a claim with a number that neither the cited passage nor the question has, so a computed result cannot pass unless the question states it.
-- `gold_values` are labels. How an answer is matched against them will be defined by the eval runner (T5.3), not by the data.
+- `gold_values` are labels for a reader. The eval does not read them: it matches the value and the unit of each gold fact (ADR-0006).
 
 ## Files
 

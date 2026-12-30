@@ -1,4 +1,4 @@
-.PHONY: setup lint fmt type test test-int arch corpus eval-smoke eval-full eval-estimate eval-retrieval eval-diff readme up down migrate
+.PHONY: setup lint fmt type test test-int arch corpus eval-smoke eval-full eval-holdout eval-estimate eval-retrieval eval-diff readme up down migrate
 
 setup:
 	uv sync
@@ -60,13 +60,13 @@ eval-diff:
 readme:
 	uv run python -m tools.readme_results
 
-# HOLDOUT=1 also asks the holdout questions; for a release only.
+# HOLDOUT=1 also asks the holdout questions, and eval-holdout asks only them; for a release only.
 TRIALS ?= 1
 VARIANT ?= baseline
 EVAL_CASES := data/corpus/eval-cases.json
-EVAL_HOLDOUT = $(if $(filter 1 yes true,$(HOLDOUT)),--holdout)
+EVAL_HOLDOUT = $(if $(filter eval-holdout,$@)$(filter 1 yes true,$(HOLDOUT)),--holdout)
 
-eval-smoke eval-full:
+eval-smoke eval-full eval-holdout:
 	suite=$(patsubst eval-%,%,$@) && sha=$$(git describe --always --dirty --exclude '*') && \
 	out="$(OUT)" && out=$${out:-eval/reports/$$suite-$$(date +%Y%m%d-%H%M%S)-$(VARIANT).jsonl} && \
 	mkdir -p "$$(dirname "$$out")" && \

@@ -80,8 +80,25 @@ def test_holdout_cases_are_left_out_unless_asked_for() -> None:
     assert held <= {case.question_id for case in with_them}
 
 
+def test_the_holdout_suite_is_every_holdout_case_and_needs_the_switch() -> None:
+    every = choose_cases(real(), "full", True)
+    assert choose_cases(real(), "holdout", True) == tuple(c for c in every if c.split == "holdout")
+    with pytest.raises(ValueError, match="need --holdout"):
+        choose_cases(real(), "holdout", False)
+
+
+def test_gold_facts_are_those_of_the_version_of_the_case() -> None:
+    both = [case for case in real().cases if case.version == "v2" and case.gold_fact_ids]
+    assert both
+    for case in both:
+        assert {fact.version for fact in real().gold(case)} == {"v2"}
+        assert tuple(fact.id for fact in real().gold(case)) == case.gold_fact_ids
+    v1 = next(c for c in real().cases if c.version == "v1" and c.gold_fact_ids)
+    assert {fact.version for fact in real().gold(v1)} == {"v1"}
+
+
 def test_an_unknown_suite_names_the_known_ones() -> None:
-    with pytest.raises(ValueError, match="the suites are: full, hard, smoke"):
+    with pytest.raises(ValueError, match="the suites are: full, hard, holdout, smoke"):
         choose_cases(real(), "other", False)
 
 

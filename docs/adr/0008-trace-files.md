@@ -50,7 +50,9 @@ and the answers would leave the machine. The project runs on local models so tha
   draft, and one of the kind `check` has a claim, the passages and the verdict. A check with the purpose
   `conflict` is no check of a claim: "not supported" there means that the two sides disagree.
 - A run with a repair has two reviews. The answer comes from the first draft if the repair would lose
-  what was confirmed, so compare the claims of the answer with both drafts.
+  what was confirmed, so compare the claims of the answer with both drafts. If the call of the repair
+  fails, there is one review. The error is then in the span of that call, and the run itself has none
+  if the first draft had a confirmed claim.
 - The files hold the question, the text of the documents and the text of the model, injections included.
   They are as confidential as the documents, and their content is untrusted. `/traces/` is gitignored; a
   folder with another name is not.
@@ -58,7 +60,9 @@ and the answers would leave the machine. The project runs on local models so tha
   version and error message.
 - Langfuse documents no import of such files, so a later change to it needs an exporter. The kinds of
   span here match its observation types (generation, tool, evaluator).
-- The files of the API container go when it is removed, so its traces need a volume.
+- The files of the API container go when it is removed, so its traces need a volume. Its user can write
+  only to a folder that is made for it, or to `/tmp`: with `GDOCS_TRACE_DIR=traces` the container writes no
+  file and logs a warning.
 
 ## Evidence
 

@@ -10,7 +10,7 @@ The name was checked with a web search on 2026-12-02: no company or product call
 
 ## Outline
 
-About 31 pages in v1. "Plain facts" counts `kind: fact` entries; "in tables" is the subset with `in_table: true`.
+The plan was about 31 pages for v1; the built PDF has 29. "Plain facts" counts `kind: fact` entries; "in tables" is the subset with `in_table: true`.
 
 | # | Section | Pages | Plain facts | In tables | Also holds |
 |---|---|---|---|---|---|
@@ -123,7 +123,7 @@ v2 has exactly 10 changes. A change is one changed value, one whole removed sect
 | V2-09 | added section | after the three runbooks | new runbook "Replaying dead-lettered events" (about 1.5 pages, 4 facts) |
 | V2-10 | resolved contradiction | Onboarding | C2: Onboarding's default retention now matches Data retention and privacy |
 
-Registry encoding (for T1.2): a changed value or the resolved contradiction is `v2: {value: …}`; each fact of the removed section is `v2: {removed: true}`; each fact of the added section is `v2: {added: true}` and is absent from v1. The `{added: true}` form is new: T1.2's field list doesn't have it yet.
+Registry encoding: a changed value or the resolved contradiction is `v2: {value: …}`; each fact of the removed section is `v2: {removed: true}`; each fact of the added section is `v2: {added: true}` and is absent from v1.
 
 ## Out of scope
 

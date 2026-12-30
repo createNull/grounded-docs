@@ -50,6 +50,8 @@ def _case(question: Question, version: Version, held: set[str]) -> EvalCase:
         suites.append("smoke")
     if question.type in HARD_TYPES:
         suites.append("hard")
+    if question.holdout:
+        suites.append("holdout")
     return EvalCase(
         question_id=question.id,
         version=version,

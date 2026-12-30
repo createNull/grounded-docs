@@ -3,9 +3,8 @@
 #
 # normalize(text) = casefold, then collapse runs of whitespace to one space and strip. gold_values and
 # v2_expected.values are normalize("<value> <unit>") of each gold fact, e.g. "500 events", "99.95 percent",
-# "post /v1/events". They are labels, not a matching rule: the eval runner (T5.3) decides how an
-# answer matches them (word boundaries, unit aliases such as % for percent, citations stripped first)
-# and can read value and unit separately from the gold facts in facts.yaml.
+# "post /v1/events". They are labels, not a matching rule: `gdocs eval`
+# does not read them. It matches the value and the unit of each gold fact (docs/adr/0006-answer-metrics.md).
 # A version's values and gold_sections are scored only when its status there is answered or
 # conflicting; gold_sections then hold in both versions. An empty values list never counts as a match.
 # gold_values lists only gold facts that exist in v1, v2_expected.values only those that exist in v2.

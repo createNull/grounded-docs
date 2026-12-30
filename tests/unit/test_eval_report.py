@@ -141,8 +141,20 @@ def test_without_a_pair_and_with_holdout_and_other_cases_per_trial() -> None:
     assert "No two groups have the same cases and trials" in text
     assert "The trials do not have the same cases." in text
     assert "Holdout cases: 1." in text
-    assert "| some:model, baseline, holdout |" in section(text, "Dev and holdout")
     assert section(text, "What went wrong").strip().endswith("Nothing.")
+
+
+def test_dev_and_holdout_have_their_own_numbers() -> None:
+    records = [
+        record("Q-901/v1"),
+        record("Q-902/v1", answer_correct=False),
+        record("Q-903/v1"),
+        record("Q-904/v1", split="holdout", status_correct=False),
+    ]
+    split = section(report(records), "Dev and holdout")
+
+    assert "| some:model, baseline, dev | 2 of 3 | 3 of 3 |" in split
+    assert "| some:model, baseline, holdout | 1 of 1 | 0 of 1 |" in split
 
 
 def test_the_validator_is_compared_only_on_the_same_cases_and_trials() -> None:

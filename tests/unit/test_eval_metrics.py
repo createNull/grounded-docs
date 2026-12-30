@@ -338,6 +338,9 @@ def test_the_answer_text_adds_one_for_what_no_citation_and_no_claim_has() -> Non
         scored(one, [gold, second], answer("30 seconds and 8.", *claims))["unsupported_claims"] == 0
     )
     assert scored(one, [gold, second], answer("It is 45.", *claims))["unsupported_claims"] == 1
+    # The value of a fact that no claim cites.
+    uncited = answer("30 seconds and 8.", claims[0])
+    assert scored(one, [gold, second], uncited)["unsupported_claims"] == 1
     wrong = ("It is 45.", (cite(gold),))
     assert scored(one, [gold], answer("It is 45.", wrong))["unsupported_claims"] == 1
     assert scored(one, [gold], answer("It is 46.", wrong))["unsupported_claims"] == 2
