@@ -23,9 +23,9 @@ The task list lives in `PLAN.md` (local only, not committed). Start every sessio
 | `docker compose up --build api` | Serve `POST /ask` and `GET /healthz` on 127.0.0.1:8000 (needs v1 or v2 ingested and indexed, and what `ask` needs) |
 | `uv run gdocs diff --from v1 --to v2` | Print which sections differ between two stored versions; `--questions FILE` also answers those questions from both and prints which answers differ (needs what `ask` needs) |
 | `make corpus` | Rebuild the synthetic corpus PDFs (dev only) |
-| `uv run gdocs eval data/corpus/eval-cases.json --out PATH` | Ask a suite (`--suite smoke`, `hard` or `full`), check each answer against the facts and write one record each (needs v1, for `hard` and `full` also v2, ingested and indexed, and what `ask` needs); `--holdout` is for a release only |
+| `uv run gdocs eval data/corpus/eval-cases.json --out PATH` | Ask a suite (`--suite smoke`, `hard`, `full` or `holdout`), check each answer against the facts and write one record each (needs v1, for all but `smoke` also v2, ingested and indexed, and what `ask` needs); `--holdout` is for a release only |
 | `uv run gdocs eval-report RESULTS...` | Write a markdown report of one or more results files |
-| `make eval-smoke` / `make eval-full` | `gdocs eval` and then the report, into `eval/reports/`; `TRIALS`, `VARIANT`, `MODEL`, `OUT` (needs what `gdocs eval` needs) |
+| `make eval-smoke` / `make eval-full` | `gdocs eval` and then the report, into `eval/reports/`; `TRIALS`, `VARIANT`, `MODEL`, `OUT`; `HOLDOUT=1` also asks the holdout questions, and `make eval-holdout` asks only them; for a release only (needs what `gdocs eval` needs) |
 | `make eval-estimate` | Project the run time of `eval-full` from the newest smoke results, or `FROM=…` (no model, no database) |
 | `make eval-retrieval` | Compare the retrieval configurations; writes `eval/reports/` (needs `make migrate` and the embedding model) |
 | `make eval-diff` | Run `gdocs diff` on the corpus and score it against `changes.yaml`; writes `eval/reports/` (needs v1 and v2 ingested and indexed, and the models of `ask`) |
@@ -89,4 +89,4 @@ The five default roles, written as a `Status:` sub-bullet on a `PLAN.md` task. S
 
 ### Domain docs
 
-Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+Single-context: `GLOSSARY.md` (if it exists) and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
