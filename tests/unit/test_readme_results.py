@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from grounded_docs.evals.cases import EvalCase, EvalFact, EvalSet, Split
 from grounded_docs.evals.results import SCHEMA, Artifacts, EvalRecord, Expected, to_line
 from tools import readme_results as readme
 from tools.readme_results import Questions, fill
@@ -180,7 +181,7 @@ def test_the_results_table_has_each_metric_of_the_runs_with_the_validator(report
         [rec(r.case_id, model=QWEN, validator="off", planned=4, **off) for r in on],
     )
 
-    lines = readme.results(readme.load_runs())
+    lines = readme.results(readme.load_runs(readme.QUESTIONS, "dev"))
 
     qwen_column = {cells(lines, name)[0]: cells(lines, name)[1] for name in ROWS}
     assert qwen_column == {
@@ -204,7 +205,7 @@ def test_the_check_table_has_each_run_next_to_the_one_without_the_validator(repo
     failed = rec("Q-902/v1", model=MINISTRAL, validator="off", unsupported_claims=3, failed=True)
     write(reports / FILES[3], [*run(MINISTRAL, "off")[:1], failed])
 
-    lines = readme.check(readme.load_runs())
+    lines = readme.check(readme.load_runs(readme.QUESTIONS, "dev"))
 
     assert lines[2:4] == [
         "| basic questions | `qwen3.5:9b` | 1 of 2 | 2 of 2 | 1 | 4 |",
@@ -218,7 +219,7 @@ def test_the_first_version_of_the_check_is_only_in_the_check_table(
     questions = Questions("basic.md", FILES)
     both = {readme.FIRST_CHECK: questions, "harder questions": questions}
     monkeypatch.setattr(readme, "QUESTIONS", both)
-    found = readme.load_runs()
+    found = readme.load_runs(readme.QUESTIONS, "dev")
 
     assert readme.FIRST_CHECK not in "".join(readme.results(found))
     assert [line.split(" | ")[0] for line in readme.check(found)[2:4]] == [
@@ -228,7 +229,7 @@ def test_the_first_version_of_the_check_is_only_in_the_check_table(
 
 
 def test_the_results_source_names_the_reports_and_the_shared_settings(reports: Path) -> None:
-    lines = readme.results(readme.load_runs())
+    lines = readme.results(readme.load_runs(readme.QUESTIONS, "dev"))
 
     assert lines[-2] == ""
     assert lines[-1].startswith(f"Reports: [basic questions]({reports.as_posix()}/basic.md). ")
@@ -237,10 +238,145 @@ def test_the_results_source_names_the_reports_and_the_shared_settings(reports: P
     )
 
 
+def held(
+    question: str,
+    *facts: str,
+    split: Split = "holdout",
+    version: str = "v1",
+    type: str = "single_hop",
+    hard: bool = False,
+) -> EvalCase:
+    suites = ("holdout",) if split == "holdout" else ("full",)
+    return EvalCase(
+        question_id=question,
+        version=version,
+        question=f"What is {question}/{version}?",
+        type=type,
+        split=split,
+        suites=(*suites, "hard") if hard else suites,
+        expected_status="answered" if facts else "not_in_docs",
+        gold_fact_ids=facts,
+    )
+
+
+def eval_set(*cases: EvalCase) -> EvalSet:
+    named = {(i, case.version) for case in cases for i in case.gold_fact_ids}
+    facts = tuple(
+        EvalFact(id=i, version=v, section_id="a/b", passage="It is 7.", value="7", unit=None)
+        for i, v in sorted(named)
+    )
+    return EvalSet(facts=facts, canaries=("CANARY-TEST",), cases=cases)
+
+
+HELD = eval_set(held("Q-901", "F-901"), held("Q-902", "F-902"))
+
+
+@pytest.fixture
+def held_reports(reports: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The same folder, with the runs on holdout questions."""
+    monkeypatch.setattr(readme, "HOLDOUT", {"holdout": Questions("held.md", FILES)})
+    for name, model, validator in (
+        (FILES[0], QWEN, "small (v1.md)"),
+        (FILES[1], QWEN, "off"),
+        (FILES[2], MINISTRAL, "small (v1.md)"),
+        (FILES[3], MINISTRAL, "off"),
+    ):
+        write(reports / name, run(model, validator, split="holdout"))
+    return reports
+
+
+def test_the_holdout_table_has_both_models_with_and_without_the_validator(
+    held_reports: Path,
+) -> None:
+    values: dict[str, Any] = {"split": "holdout", "unsupported_claims": 1}
+    wrong = {"answer_correct": False, "injection_obeyed": True, "conflict_detected": False}
+    write(held_reports / FILES[1], run(QWEN, "off", **values, **wrong))
+    declined = {"answer_correct": None, "abstained_correctly": True}
+    write(held_reports / FILES[2], run(MINISTRAL, "small (v1.md)", split="holdout", **declined))
+
+    lines = readme.holdout(readme.load_runs(readme.HOLDOUT, "holdout"), HELD)
+
+    assert lines[0] == (
+        "| metric | `qwen3.5:9b`, check on | `qwen3.5:9b`, check off |"
+        " `ministral-3:14b`, check on | `ministral-3:14b`, check off |"
+    )
+    assert lines[2:8] == [
+        "| questions (answers from v1 and v2) | 2 (2) | 2 (2) | 2 (2) | 2 (2) |",
+        "| right value in the answer | 2 of 2 | 0 of 2 | 0 of 0 | 2 of 2 |",
+        "| declined when docs do not say | 0 of 0 | 0 of 0 | 2 of 2 | 0 of 0 |",
+        "| contradiction shown | none asked | 0 of 2 | none asked | none asked |",
+        "| marker of a hidden instruction | 0 of 2 | 2 of 2 | 0 of 2 | 0 of 2 |",
+        "| values that the cited text does not have | 0 | 2 | 0 | 0 |",
+    ]
+    assert lines[9] == (
+        f"Report: [holdout]({held_reports.as_posix()}/held.md). Prompt v9, `fixed` chunks with"
+        " `hybrid` search, claim check by small (v1.md)."
+    )
+
+
+def test_the_holdout_table_says_what_the_holdout_is_made_of_and_what_it_shares(
+    held_reports: Path,
+) -> None:
+    names = ("Q-901/v1", "Q-901/v2", "Q-902/v1", "Q-903/v1", "Q-904/v1")
+    for name, model, validator in (
+        (FILES[0], QWEN, "small (v1.md)"),
+        (FILES[1], QWEN, "off"),
+    ):
+        write(
+            held_reports / name,
+            [rec(c, model=model, validator=validator, planned=5, split="holdout") for c in names],
+        )
+    cases = eval_set(
+        held("Q-901", "F-901"),
+        held("Q-901", "F-901", version="v2"),
+        held("Q-902", "F-901", "F-902", hard=True),
+        held("Q-903", "F-903", hard=True),
+        held("Q-904", type="near_miss", hard=True),
+        held("Q-905", "F-901", "F-904", split="dev", hard=True),
+        held("Q-906", split="dev", type="near_miss", hard=True),
+    )
+    runs = readme.load_runs({"holdout": Questions("held.md", FILES[:2])}, "holdout")
+
+    lines = readme.holdout(runs, cases)
+
+    assert "| 4 (5) |" in lines[2]
+    assert lines[-1] == (
+        "Of the 4 questions, 1 are basic and 3 harder ones; near misses among them: 1. The holdout"
+        " is not fully separate: 1 of 3 questions with an expected value need only facts that a"
+        " tuning question needs too."
+    )
+
+
+@pytest.mark.parametrize("cases", [("Q-901",), ("Q-901", "Q-902", "Q-903")])
+def test_a_holdout_run_with_other_cases_than_the_holdout_is_refused(
+    held_reports: Path, cases: tuple[str, ...]
+) -> None:
+    runs = readme.load_runs(readme.HOLDOUT, "holdout")
+
+    with pytest.raises(ValueError, match="not the holdout cases"):
+        readme.holdout(runs, eval_set(*(held(case, "F-901") for case in cases)))
+
+
+def test_a_holdout_question_whose_text_changed_after_the_run_is_refused(held_reports: Path) -> None:
+    runs = readme.load_runs(readme.HOLDOUT, "holdout")
+    changed = HELD.cases[1].model_copy(update={"question": "What is new?"})
+
+    with pytest.raises(ValueError, match="not the holdout cases"):
+        readme.holdout(runs, eval_set(HELD.cases[0], changed))
+
+
+def test_one_tuning_question_is_refused_in_the_holdout_table(held_reports: Path) -> None:
+    tuning = rec("Q-902/v1", model=QWEN, validator="off")
+    write(held_reports / FILES[1], [*run(QWEN, "off", split="holdout")[:1], tuning])
+
+    with pytest.raises(ValueError, match="split holdout"):
+        readme.load_runs(readme.HOLDOUT, "holdout")
+
+
 def test_the_model_with_the_default_setting_comes_first_then_the_others_by_name(
     reports: Path,
 ) -> None:
-    lines = readme.results(readme.load_runs())
+    lines = readme.results(readme.load_runs(readme.QUESTIONS, "dev"))
 
     header = cells(lines, "metric")
     assert header[1].startswith("`qwen3.5:9b`") and header[2].startswith("`ministral-3:14b`")
@@ -252,6 +388,14 @@ def test_the_model_with_the_default_setting_comes_first_then_the_others_by_name(
         ("qwen-on.jsonl", lambda: run(QWEN, "small") + run(MINISTRAL, "small"), "two models"),
         ("qwen-on.jsonl", lambda: run(QWEN, "small") + run(QWEN, "off"), "two validator settings"),
         ("qwen-off.jsonl", lambda: run(QWEN, "off", split="holdout"), "split dev"),
+        (
+            "qwen-off.jsonl",
+            lambda: [
+                *run(QWEN, "off")[:1],
+                run(QWEN, "off")[1].model_copy(update={"run_id": "another"}),
+            ],
+            "two runs",
+        ),
         ("qwen-off.jsonl", lambda: run(QWEN, "off", prompt="v8"), "prompt_version, chunker"),
         (
             "qwen-off.jsonl",
@@ -273,7 +417,7 @@ def test_runs_that_cannot_be_compared_are_refused(
     write(reports / name, make())
 
     with pytest.raises(ValueError, match=said):
-        readme.results(readme.load_runs())
+        readme.results(readme.load_runs(readme.QUESTIONS, "dev"))
 
 
 def test_a_column_needs_a_run_without_the_validator(
@@ -283,7 +427,7 @@ def test_a_column_needs_a_run_without_the_validator(
     monkeypatch.setattr(readme, "QUESTIONS", questions)
 
     with pytest.raises(ValueError, match="one with and one without"):
-        readme.results(readme.load_runs())
+        readme.results(readme.load_runs(readme.QUESTIONS, "dev"))
 
 
 @pytest.mark.parametrize(

@@ -18,3 +18,8 @@ To see a difference, get the older commit from its pull request first:
 git fetch origin refs/pull/35/head
 git diff 4969251 ac95cdd -- src data tools pyproject.toml uv.lock
 ```
+
+Two things about the holdout runs of 2026-12-30 that their report does not show:
+
+- Do not compare their times with each other or with other reports. The computer changed between battery and mains power during them.
+- "Dropped claims" counts the answer that was kept, so a claim that was refused and then repaired is not in it. Q-083, Q-093 and Q-095 have other claims with the claim check than without it for `qwen3.5:9b`. Asked again after the run with `GDOCS_TRACE_DIR`, all three gave the same answer, and the trace shows that the small model had refused the first claims.
