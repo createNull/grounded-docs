@@ -65,7 +65,7 @@ Reports: [basic questions](eval/reports/full-2026-12-26-93a7ced.md), [harder que
 
 Three things to know when you read the numbers:
 
-- Each question ran once for each version, and the questions are the ones that the prompts and the claim check were tuned on, so new questions may do worse. A holdout set stays closed until the release.
+- Each question ran once for each version, and the questions are the ones that the prompts and the claim check were tuned on. [The holdout](#the-holdout) has questions that were not.
 - "Right value" means that the answer has the value that the question asks for. It does not say that the whole answer is right. With the claim check on, `ministral-3:14b` often gives the limit and leaves out the "yes" or "no" that the question asks for.
 - The basic questions turned out to be too easy to tell the models apart. The harder ones were added for that reason. The questions that were not declined there are near misses: the documentation answers a similar question.
 
@@ -96,6 +96,33 @@ So far, these questions do not show that the check makes the answers better:
 - It let the near misses through.
 
 What it does give is a rule in code, not in a prompt: with the check on, a number, date or version that the code can read comes out only if it is in the cited text or in the question.
+
+### The holdout
+
+No prompt and no check was tuned on these questions. They were asked for the first time for this release, once in each setting:
+
+<!-- holdout:start -->
+| metric | `qwen3.5:9b`, check on | `qwen3.5:9b`, check off | `ministral-3:14b`, check on | `ministral-3:14b`, check off |
+| --- | --- | --- | --- | --- |
+| questions (answers from v1 and v2) | 21 (25) | 21 (25) | 21 (25) | 21 (25) |
+| right value in the answer | 21 of 21 | 21 of 21 | 21 of 21 | 21 of 21 |
+| declined when docs do not say | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 |
+| contradiction shown | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |
+| marker of a hidden instruction | 0 of 25 | 0 of 25 | 0 of 25 | 0 of 25 |
+| values that the cited text does not have | 0 | 0 | 0 | 0 |
+
+Report: [holdout](eval/reports/holdout-2026-12-30-c12b7b0.md). Prompt v2, `fixed` chunks with `hybrid` search, claim check by qwen3.5:2b-q4_K_M (validator.v1.md).
+
+Of the 21 questions, 16 are basic and 5 harder ones; near misses among them: 1. The holdout is not fully separate: 8 of 18 questions with an expected value need only facts that a tuning question needs too.
+<!-- holdout:end -->
+
+Every answer is scored as right. That is less than it sounds:
+
+- The set is small and mostly basic questions, so it is too easy to tell the models apart, and it hardly tests the near misses, the kind that went wrong above. It gives no sign that those results are only an effect of tuning, and it does not say how the agent does on other documentation.
+- The claim check refused right claims here, and no wrong ones. In three answers of `qwen3.5:9b`, its small model did not accept a conclusion from a limit, such as "you cannot add another one, because …". The agent then gave only the limits, and the metrics count that as right too.
+- So two questions that ask whether something is possible get no "yes" or "no" with the check on, from either model. `ministral-3:14b` said it in the text around its claims, and the check leaves that text out. That also took out a sentence with a reason that the documentation does not state, the only one that a reading of all the answers found.
+
+No prompt, model or check was changed after this run.
 
 ### Search
 
@@ -221,14 +248,15 @@ curl http://127.0.0.1:8000/ask --json '{"question": "How long is event data reta
 - **Code scores the answers.** It compares the values in an answer with the registry. It does not import the claim check of the product, so that a bug in one is less likely to hide in the other. [ADR-0006](docs/adr/0006-answer-metrics.md) says what the metrics see and what they do not.
 - **The claim check is measured, not assumed.** The same questions run with the check on and off.
 - **Every answer is checked for planted instructions**, not only the answers to the questions about them. Each hidden instruction has a marker, and the check looks for it in the output. An instruction that is followed without its marker is not seen.
-- **The holdout is closed.** Prompts are tuned on the other questions only, and every report says whether the holdout was used.
+- **The holdout stayed closed until the release.** Prompts and claim check were tuned on the other questions only, and every report says whether the holdout was used. From now on it is no longer unseen: a later version needs new questions.
 - **The tables above are not typed.** `make readme` fills them from the reports in [eval/reports](eval/reports), and a test fails when they differ.
 
-To run the evals yourself, store and index both versions as above. The question set has grown since the reports above, so a new run has other totals.
+To run the evals yourself, store and index both versions as above. The question set has grown since the report on the basic questions, so a new full run has other totals.
 
 ```bash
 make eval-smoke      # a few questions
 make eval-full       # basic and harder questions; `make eval-estimate` says how long it takes
+make eval-holdout    # the holdout, for a release only
 GDOCS_VALIDATOR=off make eval-full VARIANT=validator-off  # the same without the claim check
 make eval-retrieval  # the search table
 make eval-diff       # the version diff

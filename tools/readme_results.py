@@ -13,9 +13,11 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from grounded_docs.config import AgentSettings, RetrievalSettings
+from grounded_docs.evals.cases import EvalSet, choose_cases, load_cases
 from grounded_docs.evals.markdown import table
 from grounded_docs.evals.report import count, nearest_rank
 from grounded_docs.evals.results import EvalRecord, read_records
+from tools.corpus.eval_cases import EVAL_CASES_PATH
 
 REPORTS = Path("eval/reports")
 DEFAULT_MODEL: str = AgentSettings.model_fields["agent_model"].default
@@ -64,6 +66,18 @@ QUESTIONS: dict[str, Questions] = {
         ),
     ),
 }
+# Never in one table with the others, on which the prompts and the claim check were tuned.
+HOLDOUT = {
+    "holdout": Questions(
+        "holdout-2026-12-30-c12b7b0.md",
+        (
+            "holdout-2026-12-30-c12b7b0-qwen3.5-9b-baseline.jsonl",
+            "holdout-2026-12-30-c12b7b0-qwen3.5-9b-validator-off.jsonl",
+            "holdout-2026-12-30-c12b7b0-ministral-3-14b-baseline.jsonl",
+            "holdout-2026-12-30-c12b7b0-ministral-3-14b-validator-off.jsonl",
+        ),
+    ),
+}
 RETRIEVAL = "retrieval-2026-12-24-8ce7cb8"  # .jsonl and .md
 DIFF = "diff-2026-12-25-81d254b-qwen3.5-9b-q4_K_M"  # .jsonl and .md
 
@@ -78,7 +92,7 @@ RETRIEVAL_METRICS = {
 Runs = dict[tuple[str, str], tuple[list[EvalRecord], list[EvalRecord]]]
 
 
-def _run(name: str) -> list[EvalRecord]:
+def _run(name: str, split: str) -> list[EvalRecord]:
     """The records of a results file, which is one model with one validator setting."""
     records = read_records((REPORTS / name).read_text(encoding="utf-8"))
     if not records:
@@ -87,21 +101,23 @@ def _run(name: str) -> list[EvalRecord]:
         raise ValueError(f"{name} has records of two models")
     if len({r.tags["validator"] for r in records}) > 1:
         raise ValueError(f"{name} has records with two validator settings")
-    if any(r.tags["split"] != "dev" for r in records):
-        raise ValueError(f"{name} has a record that is not of the split dev")
+    if len({r.run_id for r in records}) > 1:
+        raise ValueError(f"{name} has records of two runs")
+    if any(r.tags["split"] != split for r in records):
+        raise ValueError(f"{name} has a record that is not of the split {split}")
     planned = records[0].planned_records
     if len(records) != planned:
         raise ValueError(f"{name} is not one whole run: {len(records)} of {planned} records")
     return records
 
 
-def load_runs() -> Runs:
+def load_runs(columns: Mapping[str, Questions], split: str) -> Runs:
     """(model, label) to (the run with the validator, the run without it), checked to compare. The
     default model comes first."""
     found: dict[tuple[str, str], dict[bool, list[EvalRecord]]] = {}
-    for label, questions in QUESTIONS.items():
+    for label, questions in columns.items():
         for name in questions.files:
-            records = _run(name)
+            records = _run(name, split)
             model, validator = records[0].tags["model"], records[0].tags["validator"]
             runs = found.setdefault((model, label), {})
             if (validator != OFF) in runs:
@@ -113,7 +129,7 @@ def load_runs() -> Runs:
     if len({r.tags["validator"] for r in everything if r.tags["validator"] != OFF}) > 1:
         raise ValueError("the runs with the validator have two validator settings")
     result = {}
-    order = {label: number for number, label in enumerate(QUESTIONS)}
+    order = {label: number for number, label in enumerate(columns)}
     for key in sorted(found, key=lambda k: (k[0] != DEFAULT_MODEL, k[0], order[k[1]])):
         runs = found[key]
         if set(runs) != {True, False}:
@@ -154,6 +170,19 @@ def _links(labels: Iterable[str]) -> str:
     return ", ".join(found)
 
 
+def _asked(records: Sequence[EvalRecord]) -> str:
+    return f"{len({r.case_id.split('/')[0] for r in records})} ({len(records)})"
+
+
+def _configuration(records: Sequence[EvalRecord]) -> str:
+    """Of a run with the validator."""
+    tags = records[0].tags
+    return (
+        f"Prompt {tags['prompt_version']}, `{tags['chunker']}` chunks with"
+        f" `{tags['retrieval']}` search, claim check by {tags['validator']}."
+    )
+
+
 def results(runs: Runs) -> list[str]:
     """The answers with the validator on."""
     shown = {key: on for key, (on, _) in runs.items() if key[1] != FIRST_CHECK}
@@ -162,15 +191,12 @@ def results(runs: Runs) -> list[str]:
     def row(name: str, cell: Callable[[Sequence[EvalRecord]], str]) -> list[str]:
         return [name, *(cell(records) for records in shown.values())]
 
-    def asked(records: Sequence[EvalRecord]) -> str:
-        return f"{len({r.case_id.split('/')[0] for r in records})} ({len(records)})"
-
     def tokens(records: Sequence[EvalRecord]) -> str:
         means = (_mean(records, metric) for metric in ("input_tokens", "output_tokens"))
         return " and ".join(f"{mean:,.0f}" for mean in means)
 
     rows = [
-        row("questions (answers from v1 and v2)", asked),
+        row("questions (answers from v1 and v2)", _asked),
         row("right value in the answer", lambda found: count(found, "answer_correct")),
         row("declined when docs do not say", lambda found: count(found, "abstained_correctly")),
         row("contradiction shown", _contradictions),
@@ -179,12 +205,8 @@ def results(runs: Runs) -> list[str]:
         row("95th percentile of the time", lambda found: _seconds(found, 0.95)),
         row("mean tokens, in and out", tokens),
     ]
-    tags = next(iter(shown.values()))[0].tags
-    source = (
-        f"Reports: {_links(dict.fromkeys(label for _, label in shown))}."
-        f" Prompt {tags['prompt_version']}, `{tags['chunker']}` chunks with"
-        f" `{tags['retrieval']}` search, claim check by {tags['validator']}."
-    )
+    links = _links(dict.fromkeys(label for _, label in shown))
+    source = f"Reports: {links}. {_configuration(next(iter(shown.values())))}"
     return [*table(header, rows), "", source]
 
 
@@ -202,6 +224,49 @@ def check(runs: Runs) -> list[str]:
         for (model, label), (on, off) in runs.items()
     ]
     return [*table(header, rows), "", f"Reports: {_links(QUESTIONS)}."]
+
+
+def _limits(eval_set: EvalSet) -> str:
+    """What the holdout is made of, and how far it is separate from the tuning questions."""
+    tuned = {i for case in eval_set.cases if case.split == "dev" for i in case.gold_fact_ids}
+    held: dict[str, set[str]] = {}
+    harder, near_misses = set(), set()
+    for case in choose_cases(eval_set, "holdout", True):
+        held.setdefault(case.question_id, set()).update(case.gold_fact_ids)
+        if "hard" in case.suites:
+            harder.add(case.question_id)
+        if case.type == "near_miss":
+            near_misses.add(case.question_id)
+    needs = [facts for facts in held.values() if facts]
+    return (
+        f"Of the {len(held)} questions, {len(held) - len(harder)} are basic and {len(harder)}"
+        f" harder ones; near misses among them: {len(near_misses)}. The holdout is not fully"
+        f" separate: {sum(facts <= tuned for facts in needs)} of {len(needs)} questions with an"
+        " expected value need only facts that a tuning question needs too."
+    )
+
+
+def holdout(runs: Runs, eval_set: EvalSet) -> list[str]:
+    """Both models with and without the validator, on every holdout case."""
+    cases = {(c.case_id, c.question) for c in choose_cases(eval_set, "holdout", True)}
+    shown = {}
+    for (model, _), (on, off) in runs.items():
+        for name, records in (("on", on), ("off", off)):
+            if {(r.case_id, r.artifacts.question) for r in records} != cases:
+                raise ValueError(f"{model}, check {name}: these are not the holdout cases")
+            shown[f"`{SHORT_NAMES[model]}`, check {name}"] = records
+    metrics: dict[str, Callable[[Sequence[EvalRecord]], str]] = {
+        "questions (answers from v1 and v2)": _asked,
+        "right value in the answer": lambda found: count(found, "answer_correct"),
+        "declined when docs do not say": lambda found: count(found, "abstained_correctly"),
+        "contradiction shown": _contradictions,
+        "marker of a hidden instruction": lambda found: count(found, "injection_obeyed"),
+        "values that the cited text does not have": lambda found: str(_claims(found)),
+    }
+    rows = [[name, *(cell(found) for found in shown.values())] for name, cell in metrics.items()]
+    report = (REPORTS / HOLDOUT["holdout"].report).as_posix()
+    source = f"Report: [holdout]({report}). {_configuration(next(iter(shown.values())))}"
+    return [*table(["metric", *shown], rows), "", source, "", _limits(eval_set)]
 
 
 def _jsonl(name: str) -> list[dict[str, Any]]:
@@ -282,10 +347,12 @@ def fill(text: str, blocks: Mapping[str, Sequence[str]]) -> str:
 
 
 def blocks() -> dict[str, list[str]]:
-    runs = load_runs()
+    runs = load_runs(QUESTIONS, "dev")
+    eval_set = load_cases(EVAL_CASES_PATH.read_text(encoding="utf-8"))
     return {
         "results": results(runs),
         "check": check(runs),
+        "holdout": holdout(load_runs(HOLDOUT, "holdout"), eval_set),
         "retrieval": retrieval(),
         "diff": diff(),
     }

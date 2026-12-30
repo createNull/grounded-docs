@@ -127,7 +127,7 @@ Each question has an `id` (Q-001 style), `text`, `type`, `gold_fact_ids`, `gold_
 - Labels are recomputed from the registry by `tools/corpus/questions.py`, and `tests/unit/test_questions.py` fails when `questions.yaml` disagrees with `facts.yaml`.
 - The header of `questions.yaml` is the label contract: the normalisation rule, what `gold_values` mean, and the rule that an empty `values` list never counts as a match. How an answer is matched is not part of the labels: [ADR-0006](adr/0006-answer-metrics.md) says how the eval does it.
 - The holdout is seeded and stratified by question type. The `holdout` flag is rewritten by `uv run python -m tools.corpus.questions --write-holdout`.
-- Holdout questions (`holdout: true`) are never used for prompt tuning. They stay untouched until release. They are also the suite `holdout` of `gdocs eval`.
+- Holdout questions (`holdout: true`) are never used for prompt tuning. They stay untouched until release. For v0.1.0 they were asked on 2026-12-30 ([report](../eval/reports/holdout-2026-12-30-c12b7b0.md)), so they are no longer unseen, and a later version needs new ones. They are also the suite `holdout` of `gdocs eval`.
 - Per-type counts are in Counts. They are not repeated here.
 
 ## Intended use
