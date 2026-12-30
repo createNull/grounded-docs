@@ -305,7 +305,7 @@ def ask_wiring(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
     gives them. `seen["answer"]` may be replaced by a test."""
     monkeypatch.chdir(tmp_path)
     switches = ("AGENT_MODEL", "CHUNKER", "RETRIEVAL", "MAX_TOKENS", "MAX_SECONDS")
-    for name in (*switches, "VALIDATOR", "VALIDATOR_MODEL", "VALIDATOR_PROMPT"):
+    for name in (*switches, "VALIDATOR", "VALIDATOR_MODEL", "VALIDATOR_PROMPT", "TRACE_DIR"):
         monkeypatch.delenv(f"GDOCS_{name}", raising=False)
     seen: dict[str, Any] = {}
 
@@ -333,7 +333,7 @@ def ask_wiring(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict[str, Any
         return FakeEmbedder(model_id, on_tokens)
 
     def answer(
-        question: str, version: str, *, provider: Any, documents: Any, validator: Any
+        question: str, version: str, *, provider: Any, documents: Any, validator: Any, **_: Any
     ) -> Answer:
         seen["question"], seen["version"] = question, version
         seen["validator"] = validator

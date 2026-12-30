@@ -2,14 +2,17 @@
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import partial
 
 from grounded_docs.agent.loop import answer_question
 from grounded_docs.agent.prompts import load_validator_prompt
 from grounded_docs.agent.tools import DocumentTools
+from grounded_docs.agent.trace import write_trace
 from grounded_docs.config import (
     AgentSettings,
     BudgetSettings,
     RetrievalSettings,
+    TraceSettings,
     ValidatorSettings,
 )
 from grounded_docs.domain.answer import Answer
@@ -34,6 +37,7 @@ class AskSettings:
     budget: BudgetSettings
     retrieval: RetrievalSettings
     validator: ValidatorSettings
+    trace: TraceSettings
 
 
 def ask_settings(model: str | None) -> AskSettings:
@@ -42,6 +46,7 @@ def ask_settings(model: str | None) -> AskSettings:
         budget=BudgetSettings(),
         retrieval=RetrievalSettings(),
         validator=ValidatorSettings(),
+        trace=TraceSettings(),
     )
 
 
@@ -54,6 +59,8 @@ def answerer(
     embedder = OllamaEmbedder(MODEL_ID, on_tokens=budget.add_tokens)
     retrieval = settings.retrieval
     validator = _validator(settings.validator, budget)
+    folder = settings.trace.trace_dir
+    on_trace = None if folder is None else partial(write_trace, folder=folder)
 
     def answer(conn: Conn, question: str, version: str) -> Answer:
         documents = DocumentTools(
@@ -64,7 +71,12 @@ def answerer(
             on_found=on_found,
         )
         return answer_question(
-            question, version, provider=provider, documents=documents, validator=validator
+            question,
+            version,
+            provider=provider,
+            documents=documents,
+            validator=validator,
+            on_trace=on_trace,
         )
 
     return answer

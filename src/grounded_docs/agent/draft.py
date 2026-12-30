@@ -9,6 +9,7 @@ a document, or an injection could get into that message.
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
@@ -31,8 +32,11 @@ _NOT_IN_DOCS = "The documentation does not answer this question."
 _NOT_CONFIRMED = "No answer could be confirmed by the documentation."
 
 LoadSection = Callable[[str], Section | None]  # by section_id, in the version that was asked about
-# The problem of a claim with the evidence that it cites, or None.
-CheckClaim = Callable[[str, Sequence[Evidence]], str | None]
+# "claim": whether its own evidence supports a claim. "conflict": whether the evidence of the other
+# side of a conflict supports it too. Then the two sides agree.
+Purpose = Literal["claim", "conflict"]
+# The problem of a claim with some evidence, or None.
+CheckClaim = Callable[[Purpose, str, Sequence[Evidence]], str | None]
 
 
 # No docstrings on these three: they would go into the schema that the model reads.
@@ -158,7 +162,7 @@ def _claim(
         citations = tuple(
             source.citation.model_copy(update={"quote": source.evidence.text}) for source in sources
         )
-        if not wrong and (problem := check_claim(text, evidence)) is not None:
+        if not wrong and (problem := check_claim("claim", text, evidence)) is not None:
             wrong = [
                 f"{place}.citations[{number}]: {_REPEATED}"
                 for number, source in enumerate(sources)
@@ -221,7 +225,7 @@ def _conflict(
     sides = (first.claim.citations[0], second.claim.citations[0])
     if sides[0] == sides[1]:
         problems.append(_SAME_QUOTES)
-    elif check_claim(first.claim.text, second.evidence[:1]) is None:
+    elif check_claim("conflict", first.claim.text, second.evidence[:1]) is None:
         problems.append(_NO_CONFLICT)
     else:
         return sides
@@ -271,7 +275,8 @@ def after_repair(first: Checked | None, second: Checked | None) -> Checked | Non
     return best
 
 
-def _limited(problems: list[str]) -> list[str]:
+def limited(problems: list[str]) -> list[str]:
+    """What goes into a message."""
     if len(problems) <= MAX_PROBLEMS:
         return problems
     return [*problems[:MAX_PROBLEMS], "There are more problems, which are not listed."]
@@ -286,9 +291,7 @@ def check_draft(
         return Review([_TRUNCATED], None)
     draft = _parse(response.message.content)
     if isinstance(draft, list):
-        return Review(_limited(draft), None)
+        return Review(draft, None)
     if check_claim is None:
-        review = _as_written(draft, version, load)
-    else:
-        review = _confirmed(draft, version, load, check_claim)
-    return Review(_limited(review.problems), review.checked)
+        return _as_written(draft, version, load)
+    return _confirmed(draft, version, load, check_claim)

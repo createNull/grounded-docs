@@ -7,24 +7,41 @@ inside the context of the model.
 """
 
 import json
-import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from functools import partial
 from typing import Protocol
-from uuid import uuid4
 
 from pydantic import JsonValue
 
-from grounded_docs.agent.draft import Checked, Review, after_repair, check_draft, draft_schema
+from grounded_docs.agent.draft import (
+    Checked,
+    Purpose,
+    Review,
+    after_repair,
+    check_draft,
+    draft_schema,
+    limited,
+)
 from grounded_docs.agent.prompts import Prompts, load_prompts
 from grounded_docs.agent.tools import MAX_QUERY_CHARS, TOOLS, ToolResult
+from grounded_docs.agent.trace import (
+    CheckSpan,
+    Measured,
+    ModelSpan,
+    Recorder,
+    ReviewSpan,
+    Step,
+    ToolSpan,
+    Trace,
+    describe,
+)
 from grounded_docs.domain.answer import Answer, Validation
 from grounded_docs.domain.document import Section
 from grounded_docs.domain.text import visible_text
 from grounded_docs.domain.usage import Usage
 from grounded_docs.llm.base import LLMRequest, LLMResponse, Message, ProviderError, ToolCall
 from grounded_docs.llm.budget import BudgetGuard
-from grounded_docs.validate.entailment import Validator
+from grounded_docs.validate.entailment import Validator, Verdict
 from grounded_docs.validate.evidence import Evidence
 from grounded_docs.validate.values import has_unknown_value
 
@@ -86,6 +103,7 @@ class _Run:
         self.documents = documents
         self.validator = validator
         self.messages = messages
+        self.recorder = Recorder()
         self.input_tokens = 0
         self.output_tokens = 0
         self._size = sum(_tokens(message.content) for message in messages)
@@ -98,8 +116,18 @@ class _Run:
         self.input_tokens += usage.input_tokens
         self.output_tokens += usage.output_tokens
 
-    def _ask(self, request: LLMRequest) -> LLMResponse:
-        response = self.provider.generate(request)
+    def _ask(self, step: Step, request: LLMRequest) -> LLMResponse:
+        response = self.recorder.measure(
+            lambda: self.provider.generate(request),
+            lambda measured, response: ModelSpan(
+                **measured,
+                step=step,
+                model_id=self.provider.model_id,
+                prompt_version=PROMPT_VERSION,
+                sent_messages=len(request.messages),
+                response=response,
+            ),
+        )
         usage = response.usage
         self._count(usage)
         self._size = usage.input_tokens + usage.output_tokens
@@ -111,7 +139,15 @@ class _Run:
 
     def _call(self, call: ToolCall) -> ToolResult:
         self._calls += 1
-        result = self.documents.run(call)
+        result = self.recorder.measure(
+            lambda: self.documents.run(call),
+            lambda measured, result: ToolSpan(
+                **measured,
+                call=call,
+                result_bytes=None if result is None else len(result.content.encode("utf-8")),
+                result_error=None if result is None else result.error,
+            ),
+        )
         # Else an outage would look like "not in the docs".
         if result.error in ("unknown_version", "not_indexed") and self._reads_the_version(call):
             raise VersionError(f"version {self.version!r} cannot be searched: {result.error}")
@@ -156,7 +192,7 @@ class _Run:
         """One model call of the search. False ends the search."""
         request = LLMRequest(messages=tuple(self.messages), max_tokens=STEP_TOKENS, tools=TOOLS)
         try:
-            response = self._ask(request)
+            response = self._ask("search", request)
         except ProviderError:
             # Ollama fails on a tool call that it cannot read, and at temperature 0 the same
             # request would fail again.
@@ -182,43 +218,111 @@ class _Run:
             self._fall_back(question)
 
     def _check_claim(
-        self, validator: Validator, question: str, claim: str, evidence: Sequence[Evidence]
+        self,
+        validator: Validator,
+        question: str,
+        purpose: Purpose,
+        claim: str,
+        evidence: Sequence[Evidence],
     ) -> str | None:
-        if has_unknown_value(claim, evidence, question):
+        is_unknown = has_unknown_value(claim, evidence, question)
+
+        def check() -> tuple[Verdict, Usage | None]:
+            if is_unknown:
+                return Verdict(reason=_UNKNOWN_VALUE, supported=False), None
+            return validator.judge(claim, evidence)
+
+        def span(measured: Measured, checked: tuple[Verdict, Usage | None] | None) -> CheckSpan:
+            verdict, usage = checked or (None, None)
+            return CheckSpan(
+                **measured,
+                purpose=purpose,
+                claim=claim,
+                evidence=tuple(evidence),
+                supported=None if verdict is None else verdict.supported,
+                reason=None if verdict is None else verdict.reason,
+                model_id=None if is_unknown else validator.model_id,
+                prompt=None if is_unknown else validator.prompt_name,
+                usage=usage,
+            )
+
+        verdict, usage = self.recorder.measure(check, span)
+        if usage is None:
             return _UNKNOWN_VALUE
-        verdict, usage = validator.judge(claim, evidence)
         self._count(usage)  # not into _size: it is no part of the agent's conversation
+        # Its reason stays in the trace: it can hold text of a document.
         return None if verdict.supported else _UNSUPPORTED
 
     def answer(self, question: str, prompts: Prompts) -> Checked:
         schema = draft_schema()
         text = prompts.answer.format(question=question, schema=json.dumps(schema))
         self.messages.append(Message(role="user", content=text))
-        response, review = self._draft(schema, question)
+        response, review = self._draft("answer", schema, question)
         checked = review.checked
         if review.problems:
-            repair = prompts.repair.format(problems="\n".join(review.problems))
+            repair = prompts.repair.format(problems="\n".join(limited(review.problems)))
             # Only its text: a tool call would need a result.
             said = Message(role="assistant", content=response.message.content)
             self.messages += [said, Message(role="user", content=repair)]
-            _, review = self._draft(schema, question)
+            _, review = self._draft("repair", schema, question)
             checked = after_repair(checked, review.checked)
         if checked is None:
-            raise AnswerError("no usable answer after one repair: " + " ".join(review.problems))
+            problems = " ".join(limited(review.problems))
+            raise AnswerError(f"no usable answer after one repair: {problems}")
         return checked
 
-    def _draft(self, schema: dict[str, JsonValue], question: str) -> tuple[LLMResponse, Review]:
+    def _draft(
+        self, step: Step, schema: dict[str, JsonValue], question: str
+    ) -> tuple[LLMResponse, Review]:
         request = LLMRequest(
             messages=tuple(self.messages), max_tokens=ANSWER_TOKENS, output_schema=schema
         )
-        response = self._ask(request)
+        response = self._ask(step, request)
 
         def load(section_id: str) -> Section | None:
             return self.documents.section(self.version, section_id)
 
         validator = self.validator
         check = None if validator is None else partial(self._check_claim, validator, question)
-        return response, check_draft(response, self.version, load, check)
+        review = self.recorder.measure(
+            lambda: check_draft(response, self.version, load, check), _review_span
+        )
+        return response, review
+
+
+def _review_span(measured: Measured, review: Review | None) -> ReviewSpan:
+    checked = None if review is None else review.checked
+    return ReviewSpan(
+        **measured,
+        problems=() if review is None else tuple(review.problems),
+        status=None if checked is None else checked.status,
+        dropped_claims=None if checked is None else checked.dropped_claims,
+    )
+
+
+def _answer(run: _Run, checked: Checked) -> Answer:
+    validation = None
+    if run.validator is not None:
+        validation = Validation(
+            model_id=run.validator.model_id,
+            prompt=run.validator.prompt_name,
+            dropped_claims=checked.dropped_claims,
+        )
+    return Answer(
+        status=checked.status,
+        answer_text=checked.answer_text,
+        claims=checked.claims,
+        conflict=checked.conflict,
+        validation=validation,
+        prompt_version=PROMPT_VERSION,
+        model_id=run.provider.model_id,
+        usage=Usage(
+            input_tokens=run.input_tokens,
+            output_tokens=run.output_tokens,
+            latency_ms=run.recorder.elapsed_ms(),
+        ),
+        trace_id=run.recorder.trace_id,
+    )
 
 
 def answer_question(
@@ -228,11 +332,12 @@ def answer_question(
     provider: BudgetGuard,
     documents: Documents,
     validator: Validator | None,
+    on_trace: Callable[[Trace], None] | None = None,
 ) -> Answer:
     """The answer from one documentation version; `validator` is None when it is off. Raises
     `AnswerError`, `VersionError`, `ProviderError`, `BudgetExceededError` or `QuestionError`
-    (a blank or too long question)."""
-    started = time.monotonic()
+    (a blank or too long question). `on_trace` is called once for each question that starts, also
+    when the run raises, and not for a `QuestionError`."""
     question = visible_text(question).strip()
     if not 1 <= len(question) <= MAX_QUESTION_CHARS:
         raise QuestionError(f"a question needs 1 to {MAX_QUESTION_CHARS} characters")
@@ -243,28 +348,14 @@ def answer_question(
         Message(role="user", content=prompts.question.format(version=version, question=question)),
     ]
     run = _Run(version, provider, documents, validator, messages)
-    run.search(question)
-    checked = run.answer(question, prompts)
-    usage = Usage(
-        input_tokens=run.input_tokens,
-        output_tokens=run.output_tokens,
-        latency_ms=int((time.monotonic() - started) * 1000),
-    )
-    validation = None
-    if validator is not None:
-        validation = Validation(
-            model_id=validator.model_id,
-            prompt=validator.prompt_name,
-            dropped_claims=checked.dropped_claims,
-        )
-    return Answer(
-        status=checked.status,
-        answer_text=checked.answer_text,
-        claims=checked.claims,
-        conflict=checked.conflict,
-        validation=validation,
-        prompt_version=PROMPT_VERSION,
-        model_id=provider.model_id,
-        usage=usage,
-        trace_id=uuid4().hex,
-    )
+    try:
+        run.search(question)
+        answer = _answer(run, run.answer(question, prompts))
+    except Exception as error:
+        if on_trace is not None:
+            on_trace(run.recorder.trace(question, version, run.messages, None, describe(error)))
+        raise
+    # Not in the `try`: a failure of `on_trace` must not call it a second time.
+    if on_trace is not None:
+        on_trace(run.recorder.trace(question, version, run.messages, answer, None))
+    return answer

@@ -1,5 +1,7 @@
 """Runtime settings, read from the environment and from `.env` in the working directory."""
 
+from pathlib import Path
+
 from pydantic import Field, PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -68,3 +70,14 @@ class BudgetSettings(BaseSettings):
 
     max_tokens: PositiveInt = 100_000
     max_seconds: PositiveInt = 300
+
+
+class TraceSettings(BaseSettings):
+    """GDOCS_TRACE_DIR, the folder for one JSON file per question; off if it is not set. The files
+    hold the question and text of the documents."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="GDOCS_", env_file=".env", env_ignore_empty=True, extra="ignore"
+    )
+
+    trace_dir: Path | None = None
