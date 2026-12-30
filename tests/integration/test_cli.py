@@ -9,7 +9,7 @@ import psycopg
 import pytest
 from typer.testing import CliRunner
 
-from grounded_docs import cli
+from grounded_docs import answering
 from grounded_docs.cli import _shown, app
 from grounded_docs.config import DatabaseSettings
 from grounded_docs.domain.document import (
@@ -170,6 +170,7 @@ def fake_model(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         return FakeEmbedder(FAKE_MODEL, on_tokens)
 
     monkeypatch.setattr("grounded_docs.cli.OllamaEmbedder", make)
+    monkeypatch.setattr("grounded_docs.answering.OllamaEmbedder", make)
     return asked
 
 
@@ -344,7 +345,9 @@ def test_ask_answers_from_the_indexed_version(
         "answer_text": "It is.",
     }
     script = [reply("", search_call), reply("DONE"), reply(json.dumps(draft))]
-    monkeypatch.setattr(cli, "OllamaProvider", lambda model_id: FakeProvider(script, model_id))
+    monkeypatch.setattr(
+        answering, "OllamaProvider", lambda model_id: FakeProvider(script, model_id)
+    )
 
     result = runner.invoke(app, ["ask", "Is it there?", "--version", VERSION])
 
@@ -381,7 +384,7 @@ def test_ask_with_the_validator_prints_only_checked_claims(
         "validator-test-model": [reply('{"reason": "It does.", "supported": true}')],
     }
     monkeypatch.setattr(
-        cli, "OllamaProvider", lambda model_id: FakeProvider(scripts[model_id], model_id)
+        answering, "OllamaProvider", lambda model_id: FakeProvider(scripts[model_id], model_id)
     )
 
     result = runner.invoke(app, ["ask", "Is it there?", "--version", VERSION])
@@ -401,7 +404,9 @@ def test_ask_of_an_unknown_version_is_a_usage_error(
 ) -> None:
     search_call = ToolCall(name="search_docs", arguments={"query": QUERY, "version": "v9"})
     monkeypatch.setattr(
-        cli, "OllamaProvider", lambda model_id: FakeProvider([reply("", search_call)], model_id)
+        answering,
+        "OllamaProvider",
+        lambda model_id: FakeProvider([reply("", search_call)], model_id),
     )
 
     result = runner.invoke(app, ["ask", "Is it there?", "--version", "v9"])
@@ -481,7 +486,7 @@ def test_diff_answers_the_questions_from_both_stored_versions(
 ) -> None:
     scripts = [_script(document, name) for name in ("ferns", "moss") for document in two_versions]
     monkeypatch.setattr(
-        cli, "OllamaProvider", lambda model_id: FakeProvider(scripts.pop(0), model_id)
+        answering, "OllamaProvider", lambda model_id: FakeProvider(scripts.pop(0), model_id)
     )
     questions = tmp_path / "questions.json"
     entries = [
@@ -532,7 +537,9 @@ def test_eval_scores_an_answer_from_the_stored_version(
 ) -> None:
     old, _ = two_versions
     script = _script(old, "ferns")
-    monkeypatch.setattr(cli, "OllamaProvider", lambda model_id: FakeProvider(script, model_id))
+    monkeypatch.setattr(
+        answering, "OllamaProvider", lambda model_id: FakeProvider(script, model_id)
+    )
     cases = _eval_cases(tmp_path / "cases.json", old, "Ferns are watered every 3 days.")
     out = tmp_path / "out.jsonl"
 
@@ -555,7 +562,7 @@ def test_eval_of_a_stale_version_asks_nothing(
     def refuse(model_id: str) -> None:
         raise AssertionError("no model may be made")
 
-    monkeypatch.setattr(cli, "OllamaProvider", refuse)
+    monkeypatch.setattr(answering, "OllamaProvider", refuse)
     _, new = two_versions  # it says 5 days
     cases = _eval_cases(tmp_path / "cases.json", new, "Ferns are watered every 3 days.")
     out = tmp_path / "out.jsonl"

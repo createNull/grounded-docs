@@ -6,7 +6,7 @@ grounded-docs answers questions from a project's PDF documentation using local m
 
 Out of scope for now:
 
-- Authentication and multi-tenant access on the HTTP endpoint. The endpoint (T6.1) is planned to run locally only.
+- Authentication and multi-tenant access on the HTTP endpoint. It has neither, so `docker-compose.yml` publishes it on 127.0.0.1 only (T6.1).
 - Supply-chain attacks on dependencies and model weights.
 - Denial of service against Postgres.
 
@@ -44,6 +44,7 @@ Where an example names corpus content, it comes from the built corpus and questi
 - With `GDOCS_VALIDATOR=off`, `answer_text` is written by the model and not checked against the claims, also with the status `not_in_docs`, which has no claims. An obeyed injection could then speak there.
 - A false statement in visible text of the PDF can be cited like a true one. Only a contradiction with another section can show it.
 - An injection can make the model abstain although the answer is there.
+- Whoever reaches the HTTP endpoint can ask, choose any model that the local Ollama offers, and keep the machine busy. A web page open in a browser on the same machine cannot simply post to it, because it reads only a body sent as `application/json`, which a browser does not send to another site without a permission that the endpoint never gives. It does not check the `Host` header, so a page that points its own name at 127.0.0.1 (DNS rebinding) is not stopped (T6.1).
 - White text on a dark background can be `hidden_suspect` although a reader sees it. The agent then refuses to cite it.
 - BudgetGuard checks the time cap before a call, so one slow call can overrun `GDOCS_MAX_SECONDS` before the guard sees it (T4.1).
 - BudgetGuard estimates the input tokens before a call. The estimate is high, but it is not proven for every chat template. A call that fails adds no tokens, because its count is unknown, and embedding calls are counted but never refused (T4.1).

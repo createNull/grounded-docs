@@ -7,7 +7,6 @@ import textwrap
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, NoReturn, TextIO, get_args
@@ -19,17 +18,9 @@ from grounded_docs.agent.loop import (
     AnswerError,
     QuestionError,
     VersionError,
-    answer_question,
 )
-from grounded_docs.agent.prompts import load_validator_prompt
-from grounded_docs.agent.tools import DocumentTools
-from grounded_docs.config import (
-    AgentSettings,
-    BudgetSettings,
-    DatabaseSettings,
-    RetrievalSettings,
-    ValidatorSettings,
-)
+from grounded_docs.answering import AskSettings, UnknownPromptError, answerer, ask_settings
+from grounded_docs.config import DatabaseSettings, RetrievalSettings
 from grounded_docs.diffing.answers import (
     AnswerDiff,
     DiffQuestion,
@@ -52,31 +43,19 @@ from grounded_docs.evals.results import EvalRecord, read_records, to_line
 from grounded_docs.evals.retrieval import holds
 from grounded_docs.evals.runner import OnFound, RunSettings, run_cases
 from grounded_docs.ingest.pdf import PdfSource
-from grounded_docs.llm.adapters.ollama import OllamaEmbedder, OllamaProvider
+from grounded_docs.llm.adapters.ollama import OllamaEmbedder
 from grounded_docs.llm.base import ProviderError
-from grounded_docs.llm.budget import Budget, BudgetExceededError, BudgetGuard
+from grounded_docs.llm.budget import BudgetExceededError
 from grounded_docs.retrieval.embedder import MODEL_ID
 from grounded_docs.retrieval.indexing import UnknownVersionError, index_version
 from grounded_docs.retrieval.search import NotIndexedError, search
 from grounded_docs.store.db import Conn, connect
 from grounded_docs.store.repository import load_document, load_file_sha256, save_document
-from grounded_docs.validate.entailment import Validator
 
 app = typer.Typer()
 
 # Control characters other than tab and newline; a terminal would act on them.
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
-
-
-@dataclass(frozen=True)
-class _AskSettings:
-    """What answers the questions. Read once for a run, or a changed `.env` would change it in the
-    middle."""
-
-    model: str
-    budget: BudgetSettings
-    retrieval: RetrievalSettings
-    validator: ValidatorSettings
 
 
 @app.callback()
@@ -180,7 +159,7 @@ def ask(
     ] = None,
 ) -> None:
     """Answer a question from a version, with the passages that support the answer."""
-    answer_from = _answerer(_ask_settings(model))
+    answer_from = _answerer(ask_settings(model))
     with connect(DatabaseSettings()) as conn:
         try:
             answer = answer_from(conn, question, version)
@@ -299,7 +278,7 @@ def eval_command(
         typer.echo(_estimate_text(estimate_from, cases, trials))
         return
     assert out is not None
-    asking = _ask_settings(model)
+    asking = ask_settings(model)
     settings = _run_settings(suite, variant, asking, commit, datetime.now(UTC))
     with connect(DatabaseSettings()) as conn:
         _check_stored(conn, eval_set, cases)
@@ -373,7 +352,7 @@ def _estimate_text(path: Path, cases: Sequence[EvalCase], trials: int) -> str:
 
 
 def _run_settings(
-    suite: str, variant: str, asking: _AskSettings, commit: str | None, now: datetime
+    suite: str, variant: str, asking: AskSettings, commit: str | None, now: datetime
 ) -> RunSettings:
     """The real configuration of the run, which `variant` only names."""
     validator, retrieval = asking.validator, asking.retrieval
@@ -414,7 +393,7 @@ def _run_eval(
     cases: Sequence[EvalCase],
     settings: RunSettings,
     trials: int,
-    asking: _AskSettings,
+    asking: AskSettings,
     file: TextIO,
 ) -> None:
     """Asks the cases, and writes and prints each record when it exists."""
@@ -447,38 +426,13 @@ def _record_line(record: EvalRecord) -> str:
     return f"{_one_line(record.case_id)} trial {record.trial}: {wrong}, {seconds:.1f} s"
 
 
-def _ask_settings(model: str | None) -> _AskSettings:
-    return _AskSettings(
-        model=model or AgentSettings().agent_model,
-        budget=BudgetSettings(),
-        retrieval=RetrievalSettings(),
-        validator=ValidatorSettings(),
-    )
-
-
 def _answerer(
-    settings: _AskSettings, on_found: Callable[[Sequence[Chunk]], None] | None = None
+    settings: AskSettings, on_found: Callable[[Sequence[Chunk]], None] | None = None
 ) -> Callable[[Conn, str, str], Answer]:
-    """What answers one question from one version, with a budget of its own."""
-    budget = Budget(settings.budget.max_tokens, settings.budget.max_seconds)
-    provider = BudgetGuard(OllamaProvider(settings.model), budget)
-    embedder = OllamaEmbedder(MODEL_ID, on_tokens=budget.add_tokens)
-    retrieval = settings.retrieval
-    validator = _validator(settings.validator, budget)
-
-    def answer(conn: Conn, question: str, version: str) -> Answer:
-        documents = DocumentTools(
-            conn,
-            embedder,
-            strategy=retrieval.chunker,
-            mode=retrieval.retrieval,
-            on_found=on_found,
-        )
-        return answer_question(
-            question, version, provider=provider, documents=documents, validator=validator
-        )
-
-    return answer
+    try:
+        return answerer(settings, on_found)
+    except UnknownPromptError as error:
+        _fail(error)
 
 
 def _questions(path: Path) -> tuple[DiffQuestion, ...]:
@@ -531,7 +485,7 @@ def _run_diff(
 ) -> None:
     """Asks the chosen questions, and writes and prints each result when it exists."""
 
-    settings = _ask_settings(model)
+    settings = ask_settings(model)
 
     def ask_version(question: str, version: str) -> Answer:
         return _answerer(settings)(conn, question, version)
@@ -549,18 +503,6 @@ def _run_diff(
     except (DocumentsChangedError, ProviderError) as error:
         _fail(error)
     typer.echo(f"\n{_totals_text(results, settings.model)}")
-
-
-def _validator(settings: ValidatorSettings, budget: Budget) -> Validator | None:
-    if not settings.validator:
-        return None
-    # Its own guard over the same budget, so that both models share the caps.
-    provider = BudgetGuard(OllamaProvider(settings.validator_model), budget)
-    try:
-        prompt = load_validator_prompt(settings.validator_prompt)
-    except FileNotFoundError:
-        _fail(ValueError(f"there is no prompt {settings.validator_prompt}"))
-    return Validator(provider, prompt, settings.validator_prompt)
 
 
 def _fail(error: Exception) -> NoReturn:
