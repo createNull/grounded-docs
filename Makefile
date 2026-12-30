@@ -1,4 +1,4 @@
-.PHONY: setup lint fmt type test test-int arch corpus eval-smoke eval-full eval-estimate eval-retrieval eval-diff up down migrate
+.PHONY: setup lint fmt type test test-int arch corpus eval-smoke eval-full eval-estimate eval-retrieval eval-diff readme up down migrate
 
 setup:
 	uv sync
@@ -55,6 +55,10 @@ eval-diff:
 	uv run gdocs diff --from v1 --to v2 --questions data/corpus/diff-questions.json \
 		--control $(CONTROL) $(if $(MODEL),--model $(MODEL)) --out "$$out" && \
 	uv run python -m tools.corpus.diff_eval "$$out" "$$sha"
+
+# Fills the tables of README.md from the reports that tools/readme_results.py names.
+readme:
+	uv run python -m tools.readme_results
 
 # HOLDOUT=1 also asks the holdout questions; for a release only.
 TRIALS ?= 1

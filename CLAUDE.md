@@ -29,6 +29,7 @@ The task list lives in `PLAN.md` (local only, not committed). Start every sessio
 | `make eval-estimate` | Project the run time of `eval-full` from the newest smoke results, or `FROM=…` (no model, no database) |
 | `make eval-retrieval` | Compare the retrieval configurations; writes `eval/reports/` (needs `make migrate` and the embedding model) |
 | `make eval-diff` | Run `gdocs diff` on the corpus and score it against `changes.yaml`; writes `eval/reports/` (needs v1 and v2 ingested and indexed, and the models of `ask`) |
+| `make readme` | Fill the tables of README.md from the reports that `tools/readme_results.py` names (no model, no database) |
 
 ## Architecture boundaries
 

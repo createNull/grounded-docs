@@ -57,7 +57,7 @@ def _applies(records: Sequence[EvalRecord], metric: str) -> list[bool | int]:
     return [value for r in records if (value := r.metrics[metric]) is not None]
 
 
-def _count(records: Sequence[EvalRecord], metric: str) -> str:
+def count(records: Sequence[EvalRecord], metric: str) -> str:
     if metric == "unsupported_claims":
         # A run without an answer has no claims, which is no merit.
         values = _applies([r for r in records if not r.metrics["failed"]], metric)
@@ -69,7 +69,7 @@ def _count(records: Sequence[EvalRecord], metric: str) -> str:
 def _score_table(label: str, rows: Mapping[str, Sequence[EvalRecord]]) -> list[str]:
     return table(
         [label, *_COLUMNS],
-        [[name, *(_count(found, m) for m in _COLUMNS)] for name, found in rows.items()],
+        [[name, *(count(found, m) for m in _COLUMNS)] for name, found in rows.items()],
     )
 
 
@@ -89,7 +89,7 @@ def _header(groups: Groups) -> list[str]:
             f"- Suites: {_names([r.suite for r in records])}",
             f"- Trials: {len(trials)}",
             f"- Cases: {len(cases)}",
-            f"- Failed: {_count(records, 'failed')} records",
+            f"- Failed: {count(records, 'failed')} records",
         ]
         for run_id in sorted({r.run_id for r in records}):
             found = [r for r in records if r.run_id == run_id]
@@ -139,7 +139,7 @@ def _by_split(groups: Groups) -> list[str]:
     return ["## Dev and holdout", "", *_score_table("model, variant, split", rows)]
 
 
-def _nearest_rank(values: Sequence[int], share: float) -> int:
+def nearest_rank(values: Sequence[int], share: float) -> int:
     return sorted(values)[math.ceil(share * len(values)) - 1]
 
 
@@ -148,12 +148,12 @@ def _validator_row(name: str, records: Sequence[EvalRecord]) -> list[str]:
     latency = [int(r.metrics["latency_ms"] or 0) for r in records]
     return [
         name,
-        _count(records, "unsupported_claims"),
+        count(records, "unsupported_claims"),
         str(sum(dropped)),
-        _count(records, "answer_correct"),
-        _count(records, "status_correct"),
-        _count(records, "failed"),
-        f"{_nearest_rank(latency, 0.5) / 1000:.1f} s",
+        count(records, "answer_correct"),
+        count(records, "status_correct"),
+        count(records, "failed"),
+        f"{nearest_rank(latency, 0.5) / 1000:.1f} s",
     ]
 
 
@@ -239,7 +239,7 @@ def _tokens_and_time(groups: Groups) -> list[str]:
             tokens = _applies(records, metric)
             cells.append(f"{sum(tokens) / len(tokens):.0f}, {max(tokens)}" if tokens else "none")
         latency = [int(v) for v in _applies(records, "latency_ms")]
-        cells += [f"{_nearest_rank(latency, p) / 1000:.1f} s" for p in (0.5, 0.95)]
+        cells += [f"{nearest_rank(latency, p) / 1000:.1f} s" for p in (0.5, 0.95)]
         cells += [str(len(_applies(records, "input_tokens"))), str(len(latency))]
         rows.append(cells)
     header = [
