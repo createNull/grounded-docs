@@ -40,7 +40,7 @@ Enforced by import-linter and `tests/architecture/`. Do not weaken these to make
 4. `domain` imports nothing else from the package.
 5. `api` and `cli` are entry points; nothing imports them.
 
-Package map: `domain/` (typed models) · `ingest/` (PDF to sections, no LLM) · `store/` (Postgres) · `retrieval/` (chunkers, embedder, search) · `llm/` (provider interface, BudgetGuard, `adapters/`) · `agent/` (loop, tools, `prompts/`) · `validate/` (claim checks) · `diffing/` (version diff) · `evals/` (runner, metrics, reports) · `answering.py` (builds the agent from the settings, for `api` and `cli`) · `api/` · `cli.py`. Dev-only corpus tooling lives in `tools/corpus/`.
+Package map: `domain/` (typed models) · `ingest/` (PDF to sections, no LLM) · `store/` (Postgres) · `retrieval/` (chunkers, embedder, search) · `llm/` (provider interface, BudgetGuard, `adapters/`) · `agent/` (loop, tools, trace files, `prompts/`) · `validate/` (claim checks) · `diffing/` (version diff) · `evals/` (runner, metrics, reports) · `answering.py` (builds the agent from the settings, for `api` and `cli`) · `api/` · `cli.py`. Dev-only corpus tooling lives in `tools/corpus/`.
 
 ## Rules for every agent
 
@@ -53,7 +53,7 @@ Package map: `domain/` (typed models) · `ingest/` (PDF to sections, no LLM) · 
 7. **Evals are not unit tests.** Tune prompts only on non-holdout questions. Holdout questions (`holdout: true`) stay untouched until release. Bump the prompt version file whenever a prompt changes.
 8. **Tests.** Every behavior change ships with a test. Markers: `unit` (default), `integration` (needs DB), `live` (needs the local model runtime, run manually), `eval`.
 9. **Scope.** Touch only the files the task names. If the task needs more, stop and report.
-10. **Runtime switches** are environment variables prefixed `GDOCS_`, defined in `config.py` (for example `GDOCS_MAX_TOKENS`, `GDOCS_CHUNKER`, `GDOCS_RETRIEVAL`, `GDOCS_VALIDATOR`, `GDOCS_VALIDATOR_MODEL`, `GDOCS_VALIDATOR_PROMPT`).
+10. **Runtime switches** are environment variables prefixed `GDOCS_`, defined in `config.py` (for example `GDOCS_MAX_TOKENS`, `GDOCS_CHUNKER`, `GDOCS_RETRIEVAL`, `GDOCS_VALIDATOR`, `GDOCS_VALIDATOR_MODEL`, `GDOCS_VALIDATOR_PROMPT`, `GDOCS_TRACE_DIR`).
 11. **Numbers in README and docs** come from scripts reading eval reports. Never type a result by hand.
 12. **Done** means: `make lint type test arch` pass, the task's Done-when commands pass, and the PR description says what changed, why, which docs were used, and what is uncertain.
 
